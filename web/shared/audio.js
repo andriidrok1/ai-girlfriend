@@ -50,8 +50,11 @@ export async function connect({ withMic = true } = {}) {
         await ctx.audioWorklet.addModule(url)
         const source = ctx.createMediaStreamSource(stream)
         const worklet = new AudioWorkletNode(ctx, 'mic-to-pcm')
+        // anti-aliasing before the worklet averages down to 16 kHz: two low-passes at 7 kHz keep s/sh/f clean
+        const lp1 = ctx.createBiquadFilter(), lp2 = ctx.createBiquadFilter()
+        for (const lp of [lp1, lp2]) { lp.type = 'lowpass'; lp.frequency.value = 7000; lp.Q.value = 0.707 }
+        source.connect(lp1); lp1.connect(lp2); lp2.connect(worklet)
         worklet.port.onmessage = (e) => socket?.readyState === 1 && socket.send(e.data)
-        source.connect(worklet)
         micMeter = meter(source)
         mic = { stream, worklet }
     }

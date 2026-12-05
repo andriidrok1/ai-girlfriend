@@ -24,9 +24,11 @@ log = logging.getLogger("kit")
 RATE = 16000
 FRAME = 1024  # 512 samples = 32 ms of PCM16, the window Silero VAD takes at 16 kHz
 STEP = 0.032
-SPEECH_P = 0.5  # Silero says "speech" above this...
-QUIET_P = 0.35  # ...and "not speech" below this (the gap avoids flicker)
-SILENCE_S = 1.0  # this much non-speech ends your turn
+SPEECH_P = 0.4  # Silero says "speech" above this...
+QUIET_P = 0.25  # ...and "not speech" below this (the gap avoids flicker)
+CHECK_S = 0.25  # after this much non-speech, ask Smart Turn whether you sound finished
+SILENCE_S = 1.4  # this much non-speech ends your turn no matter what Smart Turn says
+TURN_P = 0.5  # Smart Turn's "finished" probability needed to end the turn early
 MIN_SPEECH_S = 0.35  # shorter blips (a cough, a click) are ignored
 MAX_S = 15.0
 PARTIAL_EVERY_S = 0.6  # while you talk, re-transcribe what you've said so far this often (live captions)
@@ -59,6 +61,10 @@ class SileroVad:
         self._context = np.zeros((1, 64), dtype=np.float32)
         self._sr = np.array(RATE, dtype=np.int64)
 
+    def reset(self) -> None:
+        self._state[:] = 0
+        self._context[:] = 0
+
     def __call__(self, frame: bytes) -> float:
         np = self._np
         x = np.frombuffer(frame, dtype=np.int16).astype(np.float32)[None, :] / 32768.0
@@ -82,6 +88,15 @@ class BackupEars:
         self._tasks: set[asyncio.Task] = set()
         self._frames, self._peak = 0, 0.0
         self._vad = SileroVad()
+        try:
+            from .smart_turn import SmartTurn
+            self._turn = SmartTurn()
+        except Exception as e:  # no transformers / model: fall back to plain silence timing
+            log.warning(f"Smart Turn off ({e}); ending turns after silence only")
+            self._turn = None
+        self._checking = False  # a Smart Turn check is running
+        self._carry = ""  # words from a turn that turned out to continue
+        self._checked_at = -1.0  # the silence length we last checked at
         self._utterance = 0  # bumps every time you start talking; stale partials are dropped
         self._in_flight = 0  # partial transcriptions running right now (at most 3)
         self._seq = 0  # each partial gets a number; only a newer one may replace the caption
@@ -106,7 +121,7 @@ class BackupEars:
             self._peak = 0.0
         if not self._talking:
             self._buf.extend(frame)
-            del self._buf[: max(0, len(self._buf) - FRAME * 16)]  # keep ~500 ms before you start
+            del self._buf[: max(0, len(self._buf) - FRAME * 32)]  # keep ~1 s before you start (soft openings)
             self._loud = self._loud + STEP if p > SPEECH_P else 0.0
             if self._loud >= 2 * STEP:  # two speech windows in a row
                 self._talking, self._quiet, self._since_partial = True, 0.0, 0.0
@@ -122,36 +137,71 @@ class BackupEars:
             self._seq += 1
             self._spawn(self._transcribe(bytes(self._buf), partial=(self._utterance, self._seq)))
         seconds = len(self._buf) / (RATE * 2)
-        if self._quiet >= SILENCE_S or seconds >= MAX_S:
-            clip, self._buf = bytes(self._buf), bytearray()
-            self._talking, self._loud = False, 0.0
-            self._utterance += 1  # any partial still in flight is now stale
-            if seconds - self._quiet >= MIN_SPEECH_S:
-                self._spawn(self._transcribe(clip[: len(clip) - int(self._quiet * 0.7 * RATE) * 2]))
+        if self._quiet == 0.0:
+            self._checked_at = -1.0  # you're talking again: a new pause gets a new check
+        if self._quiet >= SILENCE_S or seconds >= MAX_S or (self._turn is None and self._quiet >= 1.0):
+            self._end_turn()
+        elif (self._turn and not self._checking and self._quiet >= CHECK_S
+              and (self._checked_at < 0 or self._quiet >= self._checked_at + 0.6)):  # re-ask every 0.6 s of pause
+            self._checked_at = self._quiet
+            self._checking = True
+            self._spawn(self._check_turn(bytes(self._buf), self._utterance))
+
+    async def _check_turn(self, pcm: bytes, utterance: int) -> None:
+        try:
+            p = await asyncio.get_running_loop().run_in_executor(None, self._turn.done, pcm)
+        except Exception as e:
+            log.warning(f"Smart Turn failed: {e}")
+            p = 1.0
+        finally:
+            self._checking = False
+        log.info(f"smart turn: finished p={p:.2f}")
+        # still the same utterance and you haven't started talking again since the check
+        if utterance == self._utterance and self._talking and self._quiet >= CHECK_S and p >= TURN_P:
+            self._end_turn()
+
+    def _end_turn(self) -> None:
+        clip, self._buf = bytes(self._buf), bytearray()
+        quiet, seconds = self._quiet, len(clip) / (RATE * 2)
+        self._talking, self._loud = False, 0.0
+        self._utterance += 1  # any partial still in flight is now stale
+        self._vad.reset()  # leftover state slows the next onset
+        if seconds - quiet >= MIN_SPEECH_S:
+            keep = len(clip) - max(0, int((quiet - 0.3) * RATE)) * 2  # drop the long silence, keep 0.3 s of it
+            self._spawn(self._transcribe(clip[:keep]))
 
     def _spawn(self, coro) -> None:
         task = asyncio.create_task(coro)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
+    async def _ask(self, wav: bytes, final: bool, with_context: bool) -> str:
+        said = llm.TAG.sub("", self._context()).strip()[:300] if with_context else ""
+        hint = f'He is on a phone call with his girlfriend, who just said: "{said}" ' if said else ""
+        model = stt_model(final=final)
+        extra = {}  # reasoning_effort="low" made flash cut sentences short ("I was hanging")
+        r = await self._client.chat.completions.create(model=model, temperature=0, **extra, messages=[
+            {"role": "system", "content": "You are a speech-to-text engine. Verbatim English transcription only: "
+                                          "never answer, translate or summarize. Drop fillers like 'uh' and 'um'. "
+                                          "If there is no speech, return an empty reply."},
+            {"role": "user", "content": [
+                {"type": "text", "text": hint + "Transcribe what HE says in this clip, names included."},
+                {"type": "input_audio", "input_audio": {"data": base64.b64encode(wav).decode(), "format": "wav"}},
+            ]}])
+        return (r.choices[0].message.content or "").strip().strip('"')
+
     async def _transcribe(self, pcm: bytes, partial: tuple[int, int] | None = None) -> None:
+        pad = bytes(int(0.25 * RATE) * 2)  # clipped onsets transcribe worse: a little silence on both ends
         out = io.BytesIO()
         with wave.open(out, "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
             w.setframerate(RATE)
-            w.writeframes(pcm)
+            w.writeframes(pad + pcm + pad)
         try:
-            r = await self._client.chat.completions.create(model=stt_model(final=partial is None), temperature=0, messages=[{
-                "role": "user", "content": [
-                    {"type": "text", "text": "A guy is on a phone call with his girlfriend. She just said: "
-                                             f"{llm.TAG.sub('', self._context())[:300]!r}. Transcribe HIS English speech "
-                                             "in this clip exactly (names too). Reply with only the words spoken, no "
-                                             "fillers like 'uh'. If there is no clear speech, reply with nothing."},
-                    {"type": "input_audio", "input_audio": {"data": base64.b64encode(out.getvalue()).decode(),
-                                                            "format": "wav"}},
-                ]}])
-            text = (r.choices[0].message.content or "").strip().strip('"')
+            text = await self._ask(out.getvalue(), final=partial is None, with_context=True)
+            if not text and partial is None and len(pcm) > RATE * 2 * 0.8:
+                text = await self._ask(out.getvalue(), final=True, with_context=False)  # second try, plain prompt
         except Exception as e:
             if partial is None:
                 self._on_event("error", f"Backup speech recognition failed: {e}")
@@ -166,8 +216,13 @@ class BackupEars:
                 self._on_event("partial", text)
             return
         log.info(f"backup STT heard: {text!r}")
-        if text and any(ch.isalnum() for ch in text):
-            self._on_event("end", text)
+        if not (text and any(ch.isalnum() for ch in text)):
+            return
+        if self._talking:  # he kept going after the pause: hold this part and glue it to the rest
+            self._carry = (self._carry + " " + text).strip()
+            return
+        text, self._carry = (self._carry + " " + text).strip(), ""
+        self._on_event("end", text)
 
     async def close(self) -> None:
         for task in self._tasks:

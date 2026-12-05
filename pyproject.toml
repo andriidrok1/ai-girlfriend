@@ -10,6 +10,7 @@ dependencies = [
     "openai>=1.50",
     "python-dotenv>=1.0",
     "starlette>=0.37",
+    "transformers>=4.44",
     "uvicorn[standard]>=0.30",
 ]
 
