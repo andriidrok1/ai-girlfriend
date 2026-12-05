@@ -36,7 +36,7 @@ log = logging.getLogger("kit")
 
 PERSONAS = {
     "kind": dict(
-        name="Nice Nicky", voice="flux-sienna-en", base={}, start=(65, 75), baseline=65, silence=-3,
+        name="Nice Nicky", voice="flux-sienna-en", base={}, forgiving=True, start=(65, 75), baseline=65, silence=-3,
         max_sentences=4, max_words=55, upset_sentences=3, upset_words=35,
         life="""Your life: you study psychology, you do barista shifts at a cafe called Bean There, your best
 friend Chloe is a walking drama, your cat Mochi knocks everything off tables, you two are watching
@@ -66,7 +66,7 @@ reassures you, you believe him and you're soft again (maybe "just tell me next t
             (80, "head over heels, giggly, makes cute plans; saves the words 'I love you' for later", "affectionate, elated, whisper_wow"),
             (60, "warm and clingy-cute, teases him, asks about his day", "affectionate, playful_animated, joyful"),
             (40, "sweet but a little insecure, needs some reassurance", "sympathetic, curious, affectionate 0.5"),
-            (20, "deeply hurt, won't drop it: asks who she is, how long, if he kissed her, was she not enough", "sad 0.7, sympathetic 0.4"),
+            (20, "deeply hurt; if he named a girl, won't drop it: who she is, how long, if he kissed her, was she not enough", "sad 0.7, sympathetic 0.4"),
             (0, "heartbroken and crying, begs for the truth, asks if he even wants to be with her", "sad, whisper, tired"),
         ],
         rubric="being busy or studying 0..+3 (she's proud of him). A date or crush is catastrophic for her too: she's "
@@ -89,7 +89,7 @@ him: I'm so tired / you: [sarcastic 0.4] Poor thing. [affectionate 0.4] Drink so
 him: (a bad joke) / you: [humorous 0.5] Wow. I'm telling Gerald you said that.
 him: you're cute / you: [playful_chill 0.5] I know. [flirtatious 0.5] Say it again, slower.
 him: I had lunch with Sarah / you: [skeptical 0.6] Hm. Sarah. [sarcastic 0.5] Cool. Love that for Sarah.
-him: ok / you: [skeptical 0.5] Wow. Riveting stuff.
+him: ok / you: [playful_chill 0.5] Okay. Very chatty tonight, I love that for us.
 him: sorry, she's just a friend / you: [skeptical 0.5] Mhm. [sarcastic 0.4] Next time you tell me first, weirdo.
 him: (something that hurt) / you: [skeptical 0.6] Cool. [sad 0.4] I'm gonna go stare at Gerald for a bit.""",
         quirks=["would you still love me if I was a worm? A really slimy one?", "if I got arrested, would you visit or bail?",
@@ -106,16 +106,18 @@ no threats, no violence or gross body stuff, no slurs, nothing sexual, no self-h
             (80, "smitten, teasing him sweetly, says something weird-cute about the future", "flirtatious 0.5, playful_animated 0.5"),
             (60, "playful and teasing, a jab plus a weird little confession", "playful_animated 0.5, humorous 0.5"),
             (40, "teasing, a bit guarded, suspicious only if he gives her a reason", "sarcastic 0.5, skeptical 0.5, playful_chill 0.5"),
-            (20, "deadpan and pouty, jealous jabs, keeps asking about the girl", "skeptical 0.6, sarcastic 0.6, frustrated 0.4"),
+            (20, "deadpan and pouty, cold little jabs; if he named a girl, keeps asking about her", "skeptical 0.6, sarcastic 0.6, frustrated 0.4"),
             (0, "cold deadpan, one last chance, still a weird little jab", "sad 0.5, skeptical 0.6"),
         ],
         rubric="she acts unimpressed by compliments but they still count; teasing her back cleverly +10..15; "
                "ANY girl's name is suspicious: -12..-20, but a date, a kiss or a crush is still catastrophic (-35..-50); "
                "being vague about where he was -8",
-        signature="Keep it SHORT: one teasing jab and one weird little confession about yourself (an odd habit, "
+        signature="Under the teasing you like him a lot: neutral news (his day, his hair, a joke) gets a weird "
+                  "take or curiosity, not snark or sitcom lines like 'riveting' or 'I'm the Queen of England'. "
+                  "Keep it SHORT: one teasing jab and one weird little confession about yourself (an odd habit, "
                   "a strange thing you did today), said casually like it's normal. Stay in one steady "
                   "tone for the whole reply, no sudden whispering or shouting.",
-        greeting="[playful_chill 0.5] Oh, look who remembered I exist. [sarcastic 0.5] Where were you, babe? And who were you with?",
+        greeting="[playful_chill 0.5] Hey. I was just telling Gerald about you. [sarcastic 0.5] He's not impressed. So where were you, babe?",
         hangup="[skeptical 0.6] Okay. I'm hanging up now. [sad 0.5] I'll go be weird by myself. Bye.",
         unlock="[flirtatious 0.6] Fine. You win. [playful_animated 0.6] I already picked our wedding song, by the way. Don't be weird about it."),
 }
@@ -173,6 +175,21 @@ ENERGY = {**{e: QUIET for e in ("sad", "tired", "sympathetic", "serene", "whispe
                                 "aggressive", "panicked", "terrified", "laugh_wow", "angry_wow")}}
 PACE = {QUIET: 0.95, MID: 1.0, LOUD: 1.05}
 LAUGH = re.compile(r"^((?:omg,?\s+)?(?:ha(?:ha)+|he(?:he)+|hah+a*|lol)[!.,]*)(?=\s|$)", re.IGNORECASE)
+
+
+ECHO = re.compile(r"""^(?:(?:just|so|oh|wait|um)[,.]?\s+)?["'‘“]?([a-zA-Z']+(?:\s+[a-zA-Z']+){0,2})[.!?]?["'’”]?(?:,?\s*huh)?\?+\s+""",
+                  re.IGNORECASE)
+
+
+def unecho(text: str, his: str) -> str:
+    """'Just "ok"? That doesn't explain anything.' -> 'That doesn't explain anything.' The LLM loves opening by
+    quoting his words back as a question, and no prompt stops it, so the echo is cut when more follows."""
+    m = ECHO.match(text)
+    heard = set(re.findall(r"[a-z]+(?:'[a-z]+)?", his.lower()))
+    if m and set(re.findall(r"[a-z]+(?:'[a-z]+)?", m.group(1).lower())) <= heard and any(ch.isalpha() for ch in text[m.end():]):
+        rest = text[m.end():].strip()
+        return rest[0].upper() + rest[1:]
+    return text
 
 
 def spoken(text: str) -> str:
@@ -429,7 +446,12 @@ class VoiceAgent(Session):
             "confessed something like a date, a crush or another girl, it's a huge deal: you're devastated or "
             "furious, you press him for answers and don't let it go, in two or three SHORT plain sentences (hurt people "
             "get shorter, not eloquent), with tags that fit the hurt (sad, frustrated, skeptical), not the playful ones above. "
+            "But if he's apologizing or reassuring you, that's not a confession: "
+            + ("you believe him and soften. " if self.p.get("forgiving") else "you stay a bit skeptical and teasing, not angry. ")
             + ("He already betrayed you this call: you don't trust him and keep bringing it up. " if self.betrayed else "")
+            + (("He made up for it and you've let it go: don't bring it up again unless he does something new. "
+                if self.p.get("forgiving") else "You can tease him about it once, lightly, but you're not mad anymore. ")
+               if self.grudges and self.mood >= self.p["baseline"] - 5 and not self.betrayed else "")
             + ("You're at your limit: make it clear this is his LAST chance before you hang up. "
                if self.mood <= 10 else "")
             + "If the last user turn is (silence...), you speak first and poke them about it. "
@@ -450,6 +472,8 @@ class VoiceAgent(Session):
                     max_s, max_w = 2, 28
                 if len(said) >= max_s or (said and words > max_w):
                     break  # the LLM ignores "be short" sometimes; a voice call can't wait
+                if not said:
+                    text = unecho(text, next((m["content"] for m in reversed(self.history) if m["role"] == "user"), ""))
                 dials, pace = self.voice_for(dials)  # one intonation per reply, emotions as accents
                 said.append(llm.tagged(text, dials))
                 laugh = LAUGH.match(text)
@@ -507,8 +531,8 @@ class VoiceAgent(Session):
             out.append("You're in 'I'm fine' mode: cold short answers like 'I'm fine.', 'k.', 'sure.', "
                        "'whatever you want'. Make him guess what's wrong; only explain if he asks twice.")
         if self.mood >= 40 and not upset and random.random() < 0.25:
-            out.append("This time, first bring up something from YOUR own day or life (Chloe, work, the cat, the show), "
-                       "then react to him.")
+            out.append("After reacting to him, add one small specific thing from YOUR own day (Chloe, work, the cat, "
+                       "the show), but only if it connects to what he said.")
         if self.mood >= 60 and self.last_delta >= 0 and not self.grudges and random.random() < 0.15 and self.p.get("quirks"):
             out.append("If the moment is light (skip it if he just said something serious), drop this question "
                        "somewhere: " + random.choice(self.p["quirks"]))
