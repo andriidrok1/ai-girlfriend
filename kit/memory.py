@@ -48,7 +48,9 @@ async def update(client, model: str, key: str, mem: dict, history: list[dict], m
               "grudges (things he did that still hurt her, max 3, short, with names), plans (things you two "
               "planned, max 3), last_note (how this call ended, max 10 words). Keep old items that still "
               "matter, drop trivial ones. JSON only.")
+    from .llm import extra
     r = await client.chat.completions.create(model=model, temperature=0.2, response_format={"type": "json_object"},
+                                             **extra(model),
                                              messages=[{"role": "user", "content": prompt}])
     out = json.loads(r.choices[0].message.content)
     new = {k: [str(x)[:120] for x in out.get(k, [])][:n] for k, n in (("facts", 8), ("grudges", 3), ("plans", 3))}

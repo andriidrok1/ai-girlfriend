@@ -86,13 +86,19 @@ def provider() -> tuple[str, str | None, str]:
     if os.environ.get("GROQ_API_KEY"):
         return "GROQ_API_KEY", "https://api.groq.com/openai/v1", "openai/gpt-oss-20b"
     if os.environ.get("GEMINI_API_KEY"):
-        return "GEMINI_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-3.5-flash-lite"
+        return "GEMINI_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-3.5-flash"
     # OpenAI, or any OpenAI-compatible server (Together, a local model...) set with OPENAI_BASE_URL.
     return "OPENAI_API_KEY", os.environ.get("OPENAI_BASE_URL") or None, "gpt-4.1-mini"
 
 
 def model() -> str:
     return os.environ.get("LLM_MODEL") or provider()[2]
+
+
+def extra(model_name: str | None = None) -> dict:
+    """Extra request options per model. Gemini flash thinks by default (+3-4 s); for a phone call it shouldn't."""
+    name = model_name or model()
+    return {"reasoning_effort": "none"} if name.startswith("gemini-") and "flash" in name and "lite" not in name else {}
 
 
 def client() -> AsyncOpenAI:
@@ -148,6 +154,8 @@ class Tagger:
         return (m.group(1) or tags) + " " + chunk[m.end():]  # a real tag wins over the bare words
 
     def _finish(self, chunk: str) -> list[tuple[str, dict[str, float]]]:
+        # "[skeptical 0.6, sarcastic 0.5]" (stacked tags): keep the first one, so the voice still gets it
+        chunk = re.sub(r"\[\s*([a-zA-Z_]+(?:\s*[=:\s]\s*[0-9]*\.?[0-9]+)?)\s*,[^\]]*\]", r"[\1]", chunk)
         chunk = self._bare_tags(chunk)
         tags = [(name.lower(), gain) for name, gain in TAG.findall(chunk) if name.lower() in self.allowed]
         if tags:
@@ -173,7 +181,7 @@ async def sentences(llm: AsyncOpenAI, messages: list[dict], emotions: list[str],
     """Stream a reply; yield (sentence, dials) as soon as each sentence is complete."""
     tagger = Tagger(emotions)
     stream = await llm.chat.completions.create(
-        model=model_name or model(), messages=messages, stream=True, temperature=0.9)
+        model=model_name or model(), messages=messages, stream=True, temperature=0.9, **extra(model_name))
     async for event in stream:
         if event.choices:
             for said in tagger.feed(event.choices[0].delta.content or ""):

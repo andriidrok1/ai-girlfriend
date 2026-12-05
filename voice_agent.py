@@ -390,7 +390,7 @@ class VoiceAgent(Session):
                   '"grudge": "what hurt her, max 8 words, or null"}')
         try:
             r = await self.llm.chat.completions.create(
-                model=llm.model(), messages=[{"role": "user", "content": prompt}], temperature=0.3,
+                model=llm.model(), **llm.extra(), messages=[{"role": "user", "content": prompt}], temperature=0.3,
                 response_format={"type": "json_object"})
             out = json.loads(r.choices[0].message.content)
             if out.get("grudge"):
@@ -565,7 +565,7 @@ class VoiceAgent(Session):
         """First line of a call when she remembers the last one: one short line that brings it up."""
         try:
             r = await asyncio.wait_for(self.llm.chat.completions.create(
-                model=llm.model(), temperature=0.9, messages=[
+                model=llm.model(), **llm.extra(), temperature=0.9, messages=[
                     {"role": "system", "content": self.system},
                     {"role": "user", "content": "(He just called you. Say hi in ONE or TWO short sentences, in your "
                                                 "mood, and bring up something specific from your previous calls.)"}]),
