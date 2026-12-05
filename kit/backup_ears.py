@@ -31,7 +31,7 @@ SILENCE_S = 1.4  # this much non-speech ends your turn no matter what Smart Turn
 TURN_P = 0.5  # Smart Turn's "finished" probability needed to end the turn early
 MIN_SPEECH_S = 0.35  # shorter blips (a cough, a click) are ignored
 MAX_S = 15.0
-PARTIAL_EVERY_S = 0.6  # while you talk, re-transcribe what you've said so far this often (live captions)
+PARTIAL_EVERY_S = 0.5  # while you talk, re-transcribe what you've said so far this often (live captions)
 
 
 def stt_model(final: bool) -> str:
@@ -96,6 +96,13 @@ class BackupEars:
             self._turn = None
         self._checking = False  # a Smart Turn check is running
         self._carry = ""  # words from a turn that turned out to continue
+        try:
+            from . import whisper_stt
+            whisper_stt.warm_up()
+            self._whisper = whisper_stt
+        except Exception as e:  # no faster-whisper: transcribe with the LLM provider instead
+            log.warning(f"Whisper off ({e}); transcribing with {llm.model()}")
+            self._whisper = None
         self._checked_at = -1.0  # the silence length we last checked at
         self._utterance = 0  # bumps every time you start talking; stale partials are dropped
         self._in_flight = 0  # partial transcriptions running right now (at most 3)
@@ -199,9 +206,14 @@ class BackupEars:
             w.setframerate(RATE)
             w.writeframes(pad + pcm + pad)
         try:
-            text = await self._ask(out.getvalue(), final=partial is None, with_context=True)
-            if not text and partial is None and len(pcm) > RATE * 2 * 0.8:
-                text = await self._ask(out.getvalue(), final=True, with_context=False)  # second try, plain prompt
+            if self._whisper:  # local Whisper first: accurate, ~1 s, no rate limits
+                context = llm.TAG.sub("", self._context()).strip()
+                text = await asyncio.get_running_loop().run_in_executor(
+                    None, self._whisper.transcribe, pad + pcm + pad, partial is None, context)
+            else:
+                text = await self._ask(out.getvalue(), final=partial is None, with_context=True)
+                if not text and partial is None and len(pcm) > RATE * 2 * 0.8:
+                    text = await self._ask(out.getvalue(), final=True, with_context=False)  # second try, plain prompt
         except Exception as e:
             if partial is None:
                 self._on_event("error", f"Backup speech recognition failed: {e}")

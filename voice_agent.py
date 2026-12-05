@@ -359,4 +359,14 @@ class VoiceAgent(Session):
 
 
 if __name__ == "__main__":
+    import threading
+
+    def warm() -> None:  # load the backup STT models in the background, so the first call isn't slow
+        try:
+            from kit import whisper_stt
+            whisper_stt.warm_up()
+        except Exception:
+            pass
+
+    threading.Thread(target=warm, daemon=True).start()
     serve(VoiceAgent, page="voice-agent", port=7860)
