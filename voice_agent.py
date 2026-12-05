@@ -274,7 +274,9 @@ class VoiceAgent(Session):
         prompt = (f"{self.p['persona']}\n\nHer mood right now is {self.mood}/100 "
                   f"({self.mood_label()}, because: {self.mood_why}). Recent call:\n"
                   + "\n".join(f"{m['role']}: {m['content']}" for m in recent)
-                  + f"\n\nThe user just said: {said!r}\nRate how that changes HER mood.\n{SEVERITY}\n"
+                  + f"\n\nThe user just said: {said!r}\nRate how THAT message changes HER mood. Earlier messages are "
+                  "already counted in her mood: don't punish them again (an apology for them is positive).\n"
+                  f"{SEVERITY}\n"
                   f"For her specifically: {self.p['rubric']}.\n"
                   + ("He already betrayed her this call, so she doesn't trust him: sweet words barely work.\n"
                      if self.betrayed else "")
@@ -336,7 +338,8 @@ class VoiceAgent(Session):
             f"At this mood you are: {how}. Favor these emotion tags: {dials_hint}. Your grudges: {grudges}. "
             "That mood is from BEFORE his last message: react to what he just said at full force. If he just "
             "confessed something like a date, a crush or another girl, it's a huge deal: you're devastated or "
-            "furious, you press him for answers and don't let it go, and you say more (3 to 5 sentences). "
+            "furious, you press him for answers and don't let it go, and you say more (3 to 5 sentences), with "
+            "tags that fit the hurt (sad, frustrated, skeptical), not the playful ones above. "
             + ("He already betrayed you this call: you don't trust him and keep bringing it up. " if self.betrayed else "")
             + ("You're at your limit: make it clear this is his LAST chance before you hang up. "
                if self.mood <= 10 else "")
