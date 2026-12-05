@@ -129,7 +129,7 @@ class Tagger:
         out, pos = [], 0
         while match := SENTENCE_END.search(self.buffer, pos):
             chunk = self.buffer[:match.end()]
-            if len(TAG.sub("", chunk).strip()) < MIN_CHARS:
+            if len(re.sub(r"\[[^\]]*\]", "", chunk).strip()) < MIN_CHARS:  # any brackets: stacked tags too
                 pos = match.end()  # too short to say on its own: keep reading
                 continue
             self.buffer, pos = self.buffer[match.end():], 0
