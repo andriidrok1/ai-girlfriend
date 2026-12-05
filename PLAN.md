@@ -24,7 +24,7 @@
 
 | | Токсичная | Добрая |
 | --- | --- | --- |
-| Имя (черновик) | Lexi | Mia |
+| Имя (черновик) | Freaky Nicky | Nice Nicky |
 | Голос | flux-brooke-en | flux-sienna-en |
 | Старт настроения | 25–45, ей скучно | 60–80 |
 | Любимые эмоции | sarcastic, skeptical, laugh_wow, playful_animated, angry (редко) | affectionate, joyful, sympathetic, excited, whisper |
