@@ -63,3 +63,6 @@ body[data-girl="kind"] .caption.user { background: #FFC2D1; }
 body[data-girl="kind"] .caption.user::after { border-bottom-color: #FFC2D1; }
 .picker { margin-bottom: 8px; }
 body[data-girl="toxic"] .meter span { filter: drop-shadow(0 0 4px #B6FF5C88); }
+
+.forget { font-size: 12px; color: var(--ink); opacity: .55; text-decoration: none; margin-top: -4px; }
+.forget:hover { opacity: .9; text-decoration: underline; }

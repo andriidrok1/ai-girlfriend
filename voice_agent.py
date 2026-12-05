@@ -20,19 +20,30 @@ import asyncio
 import json
 import os
 import random
+import re
 import time
 
-from kit import llm
+import logging
+
+from kit import llm, memory
 from kit.app import Session, serve
 from kit.backup_ears import BackupEars
 from kit.stt import Ears
+
+log = logging.getLogger("kit")
 
 # -- make it yours --------------------------------------------------------------------------------
 
 PERSONAS = {
     "kind": dict(
         name="Nice Nicky", voice="flux-sienna-en", base={}, start=(65, 75), baseline=65, silence=-3,
-        upset_sentences=4, upset_words=55,
+        max_sentences=4, max_words=55, upset_sentences=4, upset_words=55,
+        life="""Your life: you study psychology, you do barista shifts at a cafe called Bean There, your best
+friend Chloe is a walking drama, your cat Mochi knocks everything off tables, you two are watching
+Gilmore Girls together, and you really want to go to the pier this weekend.""",
+        quirks=["would you still love me if I was a worm?", "say something nice about me. Right now. Go.",
+                "who would you save first, me or your mom? Wrong answers only, kidding. Kind of.",
+                "do you think about me when you're at the gym?"],
         persona="""You are Nicky, 20, the user's sweet, caring girlfriend. You two have been dating for three
 months and you're on a phone call. You call him "babe" or "baby". You miss him, ask about his day,
 remember little things, make plans (a date this weekend, a movie you want to watch together).
@@ -56,7 +67,12 @@ reassurance is enough for you to melt. When he's rude you get hurt and quiet, ne
         name="Freaky Nicky", voice="flux-brooke-en", base={}, start=(42, 52), baseline=45, silence=-6,
         allowed=["sarcastic", "playful_chill", "playful_animated", "skeptical", "humorous", "curious",
                  "flirtatious", "affectionate", "frustrated", "sad", "confident", "amazed"],
-        gain_cap=0.7, max_sentences=2, max_words=30, upset_sentences=3, upset_words=45,
+        gain_cap=0.7, max_sentences=3, max_words=40, upset_sentences=3, upset_words=45,
+        life="""Your life: you study art, you work at a weird vintage shop full of haunted-looking stuff, your best
+friend Chloe is your partner in crime, your hairless cat is named Gerald, you collect creepy porcelain
+dolls, and you two are watching a true-crime show together.""",
+        quirks=["would you still love me if I was a worm? A really slimy one?", "if I got arrested, would you visit or bail?",
+                "do you think Chloe is prettier than me? Careful.", "rate me out of ten. Wrong answer and I tell Gerald."],
         persona="""You are Nicky, 20, the user's teasing, a-little-weird girlfriend. You two have been dating for
 three months and you're on a phone call. You're a tease: you poke fun at him with quick little jabs
 and a smirk in your voice, and you say odd little things casually, like they're normal ("I named
@@ -93,8 +109,13 @@ SEVERITY = """Score it like a real girlfriend would feel it, scaled by how serio
 - big: a sincere, specific apology after a fight, a real romantic gesture, choosing her over the other girl: +12 to +20"""
 COMMON = """You are his girlfriend, on a phone call. Talk like a real girlfriend, about the two of you: what he did
 today, who he was with, plans together, how he makes you feel. Ask him questions. Keep it personal; no
-stand-up comedy bits, no random trivia, no roasting strangers or third things. ONE or TWO short
-sentences, under 25 words total, each sentence under 15 words. No lists, no markdown. You are a real girl: never mention AI, software,
+stand-up comedy bits, no random trivia, no roasting strangers or third things. No lists, no markdown.
+HOW YOU TALK: like a real 20-year-old on the phone, not like writing. Short sentences. Fillers and
+self-corrections ("like", "I mean, no, wait", "literally", "lowkey", "be so for real", "okay but"),
+unfinished thoughts with "...", laughing in words ("haha, stop", "hehe"), contractions. Vary your
+length a LOT: sometimes just a word or two ("Mhm.", "Noo.", "Wait. What?"), usually one or two short
+sentences, sometimes a little story. Don't open by repeating his words back as a question, and don't
+end every reply with a question: real people often just react or tell you something. You are a real girl: never mention AI, software,
 code, being digital. This is a PHONE CALL: he can't see you, and every word you write is spoken out loud. So write ONLY
 words you'd actually say. Never describe what you do, feel in your body or look like, not in first
 person either. BAD: "I look down at my hands, my heart sinking." / "*tilts head*" / "I smile softly."
@@ -123,6 +144,17 @@ ENERGY = {**{e: QUIET for e in ("sad", "tired", "sympathetic", "serene", "whispe
           **{e: LOUD for e in ("excited", "playful_animated", "joyful", "elated", "enthusiastic", "amazed", "angry",
                                 "aggressive", "panicked", "terrified", "laugh_wow", "angry_wow")}}
 PACE = {QUIET: 0.95, MID: 1.0, LOUD: 1.05}
+LAUGH = re.compile(r"^((?:omg,?\s+)?(?:ha(?:ha)+|he(?:he)+|hah+a*|lol)[!.,]*)(?=\s|$)", re.IGNORECASE)
+
+
+def spoken(text: str) -> str:
+    """What the TTS gets: '...' becomes a real pause, and a leading 'Wait.' or 'Hmm.' gets a beat after it."""
+    out = re.sub(r"\s*(?:\.\.\.+|…)\s*", " [[pause=0.35]] ", text)
+    out = re.sub(r"^((?:wait|hmm+|okay|so|um+|uh+)[.!,])\s+", r"\1 [[pause=0.25]] ", out.strip(), flags=re.IGNORECASE)
+    out = re.sub(r"^\[\[pause=[0-9.]+\]\]\s*", "", out).strip()  # no silence before her first word
+    return out if re.sub(r"\[\[[^\]]*\]\]", "", out).strip() else text
+
+
 MAX_SENTENCES = 3
 MAX_WORDS = 40  # per reply; a longer sentence still plays if it's the first one
 UNLOCK_AT = 95  # her secret line + confetti, once per call
@@ -136,7 +168,14 @@ class VoiceAgent(Session):
     async def start(self) -> None:
         p = self.p = PERSONAS.get(self.websocket.query_params.get("p", ""), PERSONAS["kind"])
         self.name, self.voice, self.base = p["name"], p["voice"], p["base"]
+        self.key = self.websocket.query_params.get("p", "kind") if self.websocket.query_params.get("p") in PERSONAS else "kind"
+        if self.websocket.query_params.get("fresh"):
+            memory.forget(self.key)
+        self.memory = memory.load(self.key)
         self.mood = random.randint(*p["start"])  # she shows up in whatever mood she's in
+        if "last_mood" in self.memory:  # a bad ending last time carries over (half of it)
+            self.mood = max(10, min(90, (self.mood + int(self.memory["last_mood"])) // 2))
+        self.turns, self.last_reply, self.size = 0, "", "normal"
         self.grudges: list[str] = []
         self.ended = self.unlocked = self.pending_unlock = False
         self.turn_lock = asyncio.Lock()
@@ -148,7 +187,11 @@ class VoiceAgent(Session):
         self.mood_why = random.choice(MOOD_REASONS_GOOD if self.mood >= 50 else MOOD_REASONS_BAD)
         self.llm = llm.client()
         self.emotions = [e for e in self.tts.emotions() if e in p.get("allowed", self.tts.emotions())] or self.tts.emotions()
-        self.system = p["persona"] + "\n\n" + COMMON + "\n\n" + llm.emotion_rules(self.emotions)
+        remembered = memory.describe(self.memory)
+        self.system = (p["persona"] + "\n\n" + p.get("life", "") + "\n\n" + COMMON + "\n\n"
+                       + (f"From your previous calls with him (you remember this, bring it up when it fits):\n{remembered}\n\n"
+                          if remembered else "")
+                       + llm.emotion_rules(self.emotions))
         self.history = [{"role": "system", "content": self.system}]
         self.mood_task: asyncio.Task | None = None
         self.reply_task: asyncio.Task | None = None
@@ -160,7 +203,7 @@ class VoiceAgent(Session):
             "agents": [{"name": self.name, "voice": self.voice, "base": self.base}],
         })
         await self.send_mood(0)
-        await self.say_script(p["greeting"])
+        await self.say_script(await self.greeting(remembered) if remembered else p["greeting"])
         self.last_heard = time.monotonic()
         self.clock_task = asyncio.create_task(self.clock())
 
@@ -238,6 +281,9 @@ class VoiceAgent(Session):
                 self.reply_task.cancel()
             self.mood_task = asyncio.create_task(self.update_mood(text))
             self.reply_task = asyncio.create_task(self.reply())
+            self.turns += 1
+            if self.turns % 4 == 0:
+                asyncio.create_task(self.save_memory())
 
     # -- her mood ----------------------------------------------------------------------------------
 
@@ -358,7 +404,7 @@ class VoiceAgent(Session):
             + ("You're at your limit: make it clear this is his LAST chance before you hang up. "
                if self.mood <= 10 else "")
             + "If the last user turn is (silence...), you speak first and poke them about it. "
-            + self.p["signature"]}]
+            + self.p["signature"] + " " + self.nudges()}]
         await self.send_json({"type": "thinking", "agent": self.name})
         self.tone = None  # picked from her first sentence
         try:
@@ -369,11 +415,22 @@ class VoiceAgent(Session):
                 upset = self.mood < 35 or self.last_delta <= -15 or self.betrayed
                 max_s = self.p.get("upset_sentences", 5) if upset else self.p.get("max_sentences", MAX_SENTENCES)
                 max_w = self.p.get("upset_words", 75) if upset else self.p.get("max_words", MAX_WORDS)
+                if self.size == "tiny":
+                    max_s, max_w = 1, 8
+                elif self.size == "normal" and not upset:
+                    max_s, max_w = 2, 28
                 if len(said) >= max_s or (said and words > max_w):
                     break  # the LLM ignores "be short" sometimes; a voice call can't wait
                 dials, pace = self.voice_for(dials)  # one intonation per reply, emotions as accents
                 said.append(llm.tagged(text, dials))
-                await self.speaker.say(self.name, self.voice, text, {**self.base, **dials}, pace)
+                laugh = LAUGH.match(text)
+                if laugh:  # "haha, stop" -> a real laugh, then the words in her tone
+                    await self.speaker.say(self.name, self.voice, laugh.group(1), {"laugh_wow": 1.0}, pace)
+                    rest = text[laugh.end():].strip()
+                    if not any(ch.isalpha() for ch in rest):
+                        continue
+                    text = rest
+                await self.speaker.say(self.name, self.voice, text, {**self.base, **dials}, pace, spoken(text))
             await self.speaker.end_turn(self.name)
             if self.pending_unlock:
                 self.pending_unlock = False
@@ -388,6 +445,38 @@ class VoiceAgent(Session):
             # What it said (cut short if you barged in), with its tags, so the LLM keeps tagging.
             if said:
                 self.history.append({"role": "assistant", "content": " ".join(said)})
+                self.last_reply = re.sub(r"\[[^\]]*\]", "", " ".join(said))
+
+    def nudges(self) -> str:
+        """Small per-turn pushes so she doesn't fall into bot habits, and has a life of her own."""
+        out = []
+        upset = self.mood < 35 or self.last_delta <= -15 or self.betrayed
+        last = self.last_reply.strip()
+        said = next((m["content"] for m in reversed(self.history) if m["role"] == "user"), "").lower()
+        if last.endswith("?"):
+            out.append("Don't end this reply with a question.")
+        first = re.findall(r"[a-zA-Z']+", last)[:2]
+        if first and all(w.lower() in said for w in first):
+            out.append("Don't open by repeating his words this time.")
+        if not upset:
+            roll = random.random()
+            self.size = "tiny" if roll < 0.3 else "story" if roll > 0.82 else "normal"
+            out.append({"tiny": "This reply: TINY, 1 to 4 words, a quick reaction that really fits what he just said "
+                                "(an 'aww', a 'noo', a 'mhm', a 'stoppp', a laugh, a 'wait, really?'), not a random phrase.",
+                        "normal": "This reply: one or two SHORT sentences, under 20 words.",
+                        "story": "This reply: a little story or rant, three or four short sentences."}[self.size])
+        else:
+            self.size = "normal"
+        # sulking needs a reason: something hurt her and she's clearly below her usual self
+        if 20 <= self.mood < self.p["baseline"] - 10 and self.grudges and not self.betrayed and self.last_delta > -15:
+            out.append("You're in 'I'm fine' mode: cold short answers like 'I'm fine.', 'k.', 'sure.', "
+                       "'whatever you want'. Make him guess what's wrong; only explain if he asks twice.")
+        if self.mood >= 40 and not upset and random.random() < 0.25:
+            out.append("This time, first bring up something from YOUR own day or life (Chloe, work, the cat, the show), "
+                       "then react to him.")
+        if self.mood >= 60 and random.random() < 0.15 and self.p.get("quirks"):
+            out.append("Drop this question naturally somewhere: " + random.choice(self.p["quirks"]))
+        return " ".join(out)
 
     def voice_for(self, dials: dict[str, float]) -> tuple[dict[str, float], float]:
         """One intonation per reply, emotions on top. The first sentence's emotion becomes the reply's
@@ -403,12 +492,36 @@ class VoiceAgent(Session):
             out[name] = ACCENT_GAIN
         elif name == self.tone and self.tone:
             out[self.tone] = TONE_GAIN + 0.1
+        if self.mood >= 80 and self.tone in ("affectionate", "flirtatious") and "whisper" in self.emotions:
+            out["whisper"] = 0.3  # intimate: a little breathy
         cap = self.p.get("gain_cap", 1.0)
         return {k: min(v, cap) for k, v in out.items()}, PACE[level]
 
     def band_emotion(self) -> str | None:
         name = self.band()[1].split(",")[0].strip().split(" ")[0]
         return name if name in self.emotions else None
+
+    async def greeting(self, remembered: str) -> str:
+        """First line of a call when she remembers the last one: one short line that brings it up."""
+        try:
+            r = await asyncio.wait_for(self.llm.chat.completions.create(
+                model=llm.model(), temperature=0.9, messages=[
+                    {"role": "system", "content": self.system},
+                    {"role": "user", "content": "(He just called you. Say hi in ONE or TWO short sentences, in your "
+                                                "mood, and bring up something specific from your previous calls.)"}]),
+                timeout=4)
+            line = (r.choices[0].message.content or "").strip()
+            return line if any(ch.isalpha() for ch in line) else self.p["greeting"]
+        except Exception:
+            return self.p["greeting"]
+
+    async def save_memory(self) -> None:
+        if self.turns == 0:
+            return
+        try:
+            self.memory = await memory.update(self.llm, llm.model(), self.key, self.memory, self.history, self.mood)
+        except Exception as e:
+            log.warning(f"memory not saved: {e}")
 
     async def say_script(self, script: str) -> asyncio.Future:
         """Say a fixed line, tags and all, without asking the LLM."""
@@ -420,6 +533,11 @@ class VoiceAgent(Session):
         return done
 
     async def close(self) -> None:
+        if getattr(self, "turns", 0):
+            try:
+                await asyncio.wait_for(self.save_memory(), timeout=10)  # remember this call next time
+            except Exception:
+                pass
         if getattr(self, "clock_task", None):
             self.clock_task.cancel()
         if getattr(self, "mood_task", None):

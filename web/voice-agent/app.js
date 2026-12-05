@@ -58,6 +58,13 @@ function burst(chars) {
 }
 function applyGirl() { if (state.live) return; document.body.dataset.girl = girl(); setFace(girl() === 'toxic' ? 35 : 65) }
 document.querySelectorAll('#picker button').forEach((b) => b.addEventListener('click', applyGirl))
+// "make her forget": the next call opens with ?fresh=1, which wipes her memory of past calls
+$('#forget').onclick = (e) => {
+    e.preventDefault()
+    if (state.live) return
+    history.replaceState(null, '', `?p=${picked()}&fresh=1`)
+    toast(`${picked() === 'toxic' ? 'Freaky' : 'Nice'} Nicky will forget your past calls 🧠`, 'info')
+}
 applyGirl()
 
 // -- the call ----------------------------------------------------------------------------------------
@@ -161,6 +168,7 @@ function caption(text, who) {
 
 const HANDLERS = {
     ready({ steering, llm, barge_in, agents: [agent] }) {
+        history.replaceState(null, '', `?p=${picked()}`) // forget only once
         state.name = agent.name
         state.bargeIn = !!barge_in
         if (state.live && !state.typing) $('#hint').textContent = talkHint()

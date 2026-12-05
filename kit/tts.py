@@ -15,6 +15,7 @@ The gateway's rules (STEERING.md, section 9): one sentence per request, chain se
 from __future__ import annotations
 
 import asyncio
+import re
 import logging
 import os
 from collections.abc import AsyncIterator
@@ -70,7 +71,8 @@ class Tts:
     async def speak(self, voice: str, text: str, dials: dict[str, float],
                     pace: float | None = None) -> AsyncIterator[bytes]:
         """Say one sentence. Yields PCM16 24 kHz chunks; the first one is at least 0.75 s (or the whole line)."""
-        chunks = self._steer(voice, text, dials, pace) if self.steering else self._plain(voice, text)
+        chunks = (self._steer(voice, text, dials, pace) if self.steering
+                  else self._plain(voice, re.sub(r"\[\[[^\]]*\]\]", " ", text)))  # plain TTS: no markup
         held = bytearray()
         async for chunk in chunks:
             if held is not None:
