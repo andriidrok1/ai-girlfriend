@@ -30,6 +30,25 @@ ACTION = re.compile(
     r"(?:\s+(?:her|my|his|the|a|an|in|softly|nervously|dramatically|slowly|head|eyes|eyebrows?|lips?|hair|arms|"
     r"closer|up|back|out|loud|playfully)\b)*[.,!…]*\s*",
     re.IGNORECASE)
+# First-person narration, roleplay-style: "I look down at my hands, my heart sinking in my chest."
+# One strong cue, or two weak ones, and the sentence is a described action, not speech.
+STRONG = re.compile(
+    r"^I\s+(?:look|glance|stare|gaze)\s+(?:down|up|away|at|back|over|into)\b|\bI force myself\b"
+    r"|\bI take a (?:deep|shaky|slow) breath\b|\bI (?:bite|chew) my lip\b|\bI (?:tuck|twirl) (?:a strand|my hair)\b"
+    r"|\b(?:with|give you|flash you) a (?:soft|small|shy|watery|sad|sly|wicked|tiny|little|nervous|wobbly)(?:,? \w+)* "
+    r"(?:smile|grin|smirk|pout)\b",
+    re.IGNORECASE)
+WEAK = re.compile(
+    r"\bmy (?:heart|chest|cheeks|eyes|lips|hands|voice)\b(?: \w+)? (?:sinking|pounding|flushing|burning|welling|"
+    r"trembling|shaking|cracking|tightening|fluttering|catching|breaking)\b|\bfor a (?:second|moment)\b"
+    r"|\b(?:softly|quietly|nervously|shyly)\b|\bI (?:sigh|smile|giggle|pout|blush|frown|smirk)\b",
+    re.IGNORECASE)
+
+
+def narration(text: str) -> bool:
+    return bool(STRONG.search(text)) or len(WEAK.findall(text)) >= 2
+
+
 SENTENCE_END = re.compile(r"(?<!\bMr)(?<!\bMrs)(?<!\bMs)(?<!\bDr)(?<!\bSt)[.!?…]+[\"')\]]*\s+")
 
 
@@ -94,6 +113,8 @@ class Tagger:
         text = re.sub(r"\*[^*]*\*?|_[^_]+_", " ", text)  # *tilts head* or _sighs_: actions, never spoken
         text = " ".join(text.split())
         text = ACTION.sub("", text) if ACTION.match(text) and len(ACTION.match(text).group(0).split()) <= 4 else text
+        if narration(text):
+            text = ""  # a described action, not something she'd say on a call
         return [(text, dict(self.dials))] if any(ch.isalnum() for ch in text) else []
 
 
