@@ -70,8 +70,8 @@ def narration(text: str) -> bool:
 
 
 # A sentence ends at ! ? or a single period (not "..." or "…", which are a pause inside a thought,
-# and not "Mr." / "Dr.").
-SENTENCE_END = re.compile(r"(?:[!?]+|(?<![.\s])(?<!\bMr)(?<!\bMrs)(?<!\bMs)(?<!\bDr)(?<!\bSt)\.(?![.]))[\"')\]]*\s+")
+# and not "Mr." / "Dr." / "a.m." / "U.S.").
+SENTENCE_END = re.compile(r"(?:[!?]+|(?<![.\s])(?<!\bMr)(?<!\bMrs)(?<!\bMs)(?<!\bDr)(?<!\bSt)(?<!\.[A-Za-z])\.(?![.]))[\"')\]]*\s+")
 MIN_CHARS = 14  # a shorter piece ("Wait!", "Oh.") joins the next one instead of being its own TTS call
 
 
