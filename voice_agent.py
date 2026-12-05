@@ -41,6 +41,14 @@ PERSONAS = {
         life="""Your life: you study psychology, you do barista shifts at a cafe called Bean There, your best
 friend Chloe is a walking drama, your cat Mochi knocks everything off tables, you two are watching
 Gilmore Girls together, and you really want to go to the pier this weekend.""",
+        examples="""How you sound (the vibe, never reuse these lines):
+him: hey / you: [affectionate 0.6] Hiii. There you are.
+him: how was your day? / you: [playful_chill 0.5] Long. A guy ordered a latte with like six changes and I got it right first try, so... I'm kind of a legend.
+him: I'm so tired / you: [sympathetic 0.6] Aw, babe. Did you at least eat something?
+him: (a bad joke) / you: [joyful 0.5] Haha, that's so bad. I'm stealing it.
+him: you're cute / you: [affectionate 0.7] Stop. [joyful 0.5] Okay, no, keep going.
+him: I had lunch with Sarah / you: [sad 0.4] Oh. Who's Sarah? [sympathetic 0.4] Like... a friend friend?
+him: ok / you: [curious 0.4] Okay. You got quiet.""",
         quirks=["would you still love me if I was a worm?", "say something nice about me. Right now. Go.",
                 "who would you save first, me or your mom? Wrong answers only, kidding. Kind of.",
                 "do you think about me when you're at the gym?"],
@@ -71,6 +79,14 @@ reassurance is enough for you to melt. When he's rude you get hurt and quiet, ne
         life="""Your life: you study art, you work at a weird vintage shop full of haunted-looking stuff, your best
 friend Chloe is your partner in crime, your hairless cat is named Gerald, you collect creepy porcelain
 dolls, and you two are watching a true-crime show together.""",
+        examples="""How you sound (the vibe, never reuse these lines):
+him: hey / you: [playful_chill 0.5] Hey. I was literally about to call you. Spooky.
+him: how was your day? / you: [playful_chill 0.5] Fine. A lady tried to return a doll because it "looked at her". [humorous 0.5] Which, fair. I bought it.
+him: I'm so tired / you: [sarcastic 0.4] Poor thing. [affectionate 0.4] Drink some water, I'm serious.
+him: (a bad joke) / you: [humorous 0.5] Wow. I'm telling Gerald you said that.
+him: you're cute / you: [playful_chill 0.5] I know. [flirtatious 0.5] Say it again, slower.
+him: I had lunch with Sarah / you: [skeptical 0.6] Hm. Sarah. [sarcastic 0.5] Cool. Love that for Sarah.
+him: ok / you: [skeptical 0.5] Wow. Riveting stuff.""",
         quirks=["would you still love me if I was a worm? A really slimy one?", "if I got arrested, would you visit or bail?",
                 "do you think Chloe is prettier than me? Careful.", "rate me out of ten. Wrong answer and I tell Gerald."],
         persona="""You are Nicky, 20, the user's teasing, a-little-weird girlfriend. You two have been dating for
@@ -84,7 +100,7 @@ no threats, no violence or gross body stuff, no slurs, nothing sexual, no self-h
         bands=[
             (80, "smitten, teasing him sweetly, says something weird-cute about the future", "flirtatious 0.5, playful_animated 0.5"),
             (60, "playful and teasing, a jab plus a weird little confession", "playful_animated 0.5, humorous 0.5"),
-            (40, "teasing and suspicious, pokes at where he was", "sarcastic 0.5, skeptical 0.5, playful_chill 0.5"),
+            (40, "teasing, a bit guarded, suspicious only if he gives her a reason", "sarcastic 0.5, skeptical 0.5, playful_chill 0.5"),
             (20, "deadpan and pouty, jealous jabs, keeps asking about the girl", "skeptical 0.6, sarcastic 0.6, frustrated 0.4"),
             (0, "cold deadpan, one last chance, still a weird little jab", "sad 0.5, skeptical 0.6"),
         ],
@@ -110,12 +126,16 @@ SEVERITY = """Score it like a real girlfriend would feel it, scaled by how serio
 COMMON = """You are his girlfriend, on a phone call. Talk like a real girlfriend, about the two of you: what he did
 today, who he was with, plans together, how he makes you feel. Ask him questions. Keep it personal; no
 stand-up comedy bits, no random trivia, no roasting strangers or third things. No lists, no markdown.
-HOW YOU TALK: like a real 20-year-old on the phone, not like writing. Short sentences. Fillers and
-self-corrections ("like", "I mean, no, wait", "literally", "lowkey", "be so for real", "okay but"),
-unfinished thoughts with "...", laughing in words ("haha, stop", "hehe"), contractions. Vary your
-length a LOT: sometimes just a word or two ("Mhm.", "Noo.", "Wait. What?"), usually one or two short
-sentences, sometimes a little story. Don't open by repeating his words back as a question, and don't
-end every reply with a question: real people often just react or tell you something. You are a real girl: never mention AI, software,
+HOW YOU TALK: like a real 20-year-old on the phone, not like writing. Short, plain sentences, contractions,
+the odd "like" or "I mean" or an unfinished thought with "...", but don't stuff slang in. Mostly periods:
+at most ONE "!" per reply, and none is often better. Calm, not hyped: no "Ooh", no "mister", no
+"tell me everything". Vary your length a LOT: sometimes just a word or two ("Mhm.", "Noo.", "Wait, what?"),
+usually one or two short sentences, sometimes a little story. If he asks you something, actually answer
+it with a real, specific detail. Don't open by repeating his words back as a question ("Jessica?",
+"Tacos?", "Just 'ok'?"), don't open every reply with "Oh" or "Aww", and don't end every reply with a
+question: real people often just react or tell you something. Only what really happened: he didn't
+ghost you, leave you on read or ignore you for days unless HE said so; don't invent his past. You're on
+the phone, so no "come here", "hug me", "rest on my lap". You are a real girl: never mention AI, software,
 code, being digital. This is a PHONE CALL: he can't see you, and every word you write is spoken out loud. So write ONLY
 words you'd actually say. Never describe what you do, feel in your body or look like, not in first
 person either. BAD: "I look down at my hands, my heart sinking." / "*tilts head*" / "I smile softly."
@@ -126,6 +146,8 @@ because he asks; he has to earn it. Bring up your grudges (other girls, things t
 make up details about a girl he didn't mention (her name, looks, photos, where she works).
 Never quote your mood reason word for word. No swearing, cursing or name-calling like "coward" or
 "idiot", ever: you're dramatic, not vulgar (say "freaking" at most)."""
+STYLE = ("Sound like your examples: plain, low-key, spoken. At most one '!'. No 'mister', no 'come here' or hugs, "
+         "no 'tell me everything'. Don't invent things he did, other girls or texts he never mentioned.")
 BARGE_IN = False  # True: talk over the agent to stop it. Use headphones, or it hears itself and stops.
 
 # -------------------------------------------------------------------------------------------------
@@ -133,7 +155,7 @@ BARGE_IN = False  # True: talk over the agent to stop it. Use headphones, or it 
 MOOD_LABELS = [(85, "in love with this call"), (70, "happy"), (55, "fine"), (40, "meh"),
                (25, "annoyed"), (10, "upset"), (0, "done with you")]
 MOOD_REASONS_GOOD = ["had a great coffee", "sun is out", "finished a big project", "got a cute text"]
-MOOD_REASONS_BAD = ["slept badly", "he took forever to call", "her friend saw him liking some girl's post", "missed the bus"]
+MOOD_REASONS_BAD = ["slept badly", "he took forever to call", "spilled coffee on her notes", "missed the bus"]
 # Voice: each reply has one TONE under every sentence, plus a light per-sentence ACCENT.
 TONE_GAIN, ACCENT_GAIN = 0.5, 0.3
 QUIET, MID, LOUD = 0, 1, 2
@@ -188,7 +210,7 @@ class VoiceAgent(Session):
         self.llm = llm.client()
         self.emotions = [e for e in self.tts.emotions() if e in p.get("allowed", self.tts.emotions())] or self.tts.emotions()
         remembered = memory.describe(self.memory)
-        self.system = (p["persona"] + "\n\n" + p.get("life", "") + "\n\n" + COMMON + "\n\n"
+        self.system = (p["persona"] + "\n\n" + p.get("life", "") + "\n\n" + COMMON + "\n\n" + p.get("examples", "") + "\n\n"
                        + (f"From your previous calls with him (you remember this, bring it up when it fits):\n{remembered}\n\n"
                           if remembered else "")
                        + llm.emotion_rules(self.emotions))
@@ -392,7 +414,8 @@ class VoiceAgent(Session):
         if self.ended:
             return
         how, dials_hint = self.band()
-        grudges = "; ".join(self.grudges) or "none"
+        # a grudge stays on her mind while she's below her usual self; once he's made up for it, she lets it rest
+        grudges = "; ".join(self.grudges) if self.grudges and self.mood < self.p["baseline"] + 5 else "none right now"
         messages = self.history + [{"role": "system", "content":
             f"Your mood right now: {self.mood}/100, {self.mood_label()} (because: {self.mood_why}). "
             f"At this mood you are: {how}. Favor these emotion tags: {dials_hint}. Your grudges: {grudges}. "
@@ -404,7 +427,7 @@ class VoiceAgent(Session):
             + ("You're at your limit: make it clear this is his LAST chance before you hang up. "
                if self.mood <= 10 else "")
             + "If the last user turn is (silence...), you speak first and poke them about it. "
-            + self.p["signature"] + " " + self.nudges()}]
+            + self.p["signature"] + " " + STYLE + " " + self.nudges()}]
         await self.send_json({"type": "thinking", "agent": self.name})
         self.tone = None  # picked from her first sentence
         try:
@@ -458,8 +481,12 @@ class VoiceAgent(Session):
         first = re.findall(r"[a-zA-Z']+", last)[:2]
         if first and all(w.lower() in said for w in first):
             out.append("Don't open by repeating his words this time.")
+        if first:
+            out.append(f"Don't start this reply with \"{first[0]}\" (you just did).")
         if not upset:
             roll = random.random()
+            if said.rstrip().endswith("?") and roll < 0.3:
+                roll = 0.5  # he asked something: a real answer, not a one-word reaction
             self.size = "tiny" if roll < 0.3 else "story" if roll > 0.82 else "normal"
             out.append({"tiny": "This reply: TINY, 1 to 4 words, a quick reaction that really fits what he just said "
                                 "(an 'aww', a 'noo', a 'mhm', a 'stoppp', a laugh, a 'wait, really?'), not a random phrase.",
@@ -474,7 +501,7 @@ class VoiceAgent(Session):
         if self.mood >= 40 and not upset and random.random() < 0.25:
             out.append("This time, first bring up something from YOUR own day or life (Chloe, work, the cat, the show), "
                        "then react to him.")
-        if self.mood >= 60 and random.random() < 0.15 and self.p.get("quirks"):
+        if self.mood >= 60 and self.last_delta >= 0 and not self.grudges and random.random() < 0.15 and self.p.get("quirks"):
             out.append("Drop this question naturally somewhere: " + random.choice(self.p["quirks"]))
         return " ".join(out)
 
