@@ -302,7 +302,8 @@ class VoiceAgent(Session):
             if isinstance(self.ears, BackupEars):
                 await self.send_json({"type": "error", "message": text})
             else:  # Deepgram Flux is out (bad key, outage): transcribe with the LLM instead
-                self.ears = BackupEars(self.heard, context=self.last_line)
+                # loading VAD, Smart Turn and Whisper takes ~0.5-2 s: off the event loop, or her voice stutters
+                self.ears = await asyncio.to_thread(BackupEars, self.heard, context=self.last_line)
                 self.ears.start()
                 await self.send_json({"type": "stt_backup", "message": text})
 
