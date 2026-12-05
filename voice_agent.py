@@ -328,11 +328,11 @@ class VoiceAgent(Session):
         # The mood update runs in parallel (it would add ~1 s here); she reacts to his words directly.
         if self.ended:
             return
-        how, dials = self.band()
+        how, dials_hint = self.band()
         grudges = "; ".join(self.grudges) or "none"
         messages = self.history + [{"role": "system", "content":
             f"Your mood right now: {self.mood}/100, {self.mood_label()} (because: {self.mood_why}). "
-            f"At this mood you are: {how}. Favor these emotion tags: {dials}. Your grudges: {grudges}. "
+            f"At this mood you are: {how}. Favor these emotion tags: {dials_hint}. Your grudges: {grudges}. "
             "That mood is from BEFORE his last message: react to what he just said at full force. If he just "
             "confessed something like a date, a crush or another girl, it's a huge deal: you're devastated or "
             "furious, you press him for answers and don't let it go, and you say more (3 to 5 sentences). "
@@ -352,6 +352,9 @@ class VoiceAgent(Session):
                 max_w = self.p.get("upset_words", 75) if upset else self.p.get("max_words", MAX_WORDS)
                 if len(said) >= max_s or (said and words > max_w):
                     break  # the LLM ignores "be short" sometimes; a voice call can't wait
+                if not dials:  # she forgot the tag: speak in her mood's voice, not a flat one
+                    name, _, gain = dials_hint.split(",")[0].strip().partition(" ")
+                    dials = {name: float(gain or llm.DEFAULT_GAIN)} if name in self.emotions else {}
                 dials = self.smooth(dials)
                 said.append(llm.tagged(text, dials))
                 await self.speaker.say(self.name, self.voice, text, {**self.base, **dials})
