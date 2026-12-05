@@ -14,3 +14,14 @@ main { gap: 20px; }
 .buttons { display: grid; grid-template-columns: 46px 72px 46px; align-items: center; gap: 22px; }
 .ghost:disabled { opacity: .3; cursor: default; }
 #typing { width: min(460px, 100%); }
+
+.picker { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.picker button { padding: 8px 14px; border-radius: 999px; border: 1px solid #ffffff2a; background: #ffffff0d; color: inherit; font: 500 14px Inter, sans-serif; cursor: pointer; }
+.picker button.on { background: var(--mood, #ff7eb6); color: #111; border-color: transparent; }
+.picker.locked button:not(.on) { opacity: .35; pointer-events: none; }
+.girl-mood { width: min(300px, 80vw); display: flex; flex-direction: column; gap: 6px; font: 13px Inter, sans-serif; }
+.gm-top { display: flex; justify-content: space-between; font-weight: 600; }
+.gm-bar { height: 8px; border-radius: 99px; background: #ffffff1a; overflow: hidden; }
+.gm-bar i { display: block; height: 100%; width: 50%; border-radius: 99px; transition: width .8s ease, background .8s; }
+.gm-why { opacity: .65; font-style: italic; text-align: center; }
+#gm-delta.up { color: #13ef93; } #gm-delta.down { color: #ff4d4d; }

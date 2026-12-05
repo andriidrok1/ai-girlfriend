@@ -57,7 +57,7 @@ export async function connect({ withMic = true } = {}) {
     }
     ctx.resume().catch(() => {}) // browsers only allow sound after a click: call resume() from one
     socket = await new Promise((resolve, reject) => {
-        const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`)
+        const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws${location.search}`)
         ws.binaryType = 'arraybuffer'
         ws.onopen = () => resolve(ws)
         ws.onerror = () => reject(new Error("Couldn't reach the server. Is it running?"))

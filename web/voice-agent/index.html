@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Voice Agent</title>
+    <title>Moody</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
     <link rel="stylesheet" href="../shared/base.css">
@@ -27,6 +27,11 @@
             <div class="under-orb">
                 <div id="mood" class="mood"></div>
                 <div id="base" class="chips"></div>
+                <div id="girl-mood" class="girl-mood" hidden>
+                    <div class="gm-top"><span id="gm-label">fine</span><span id="gm-delta"></span></div>
+                    <div class="gm-bar"><i id="gm-fill"></i></div>
+                    <div id="gm-why" class="gm-why"></div>
+                </div>
             </div>
         </section>
 
@@ -38,6 +43,11 @@
     </main>
 
     <footer class="controls">
+        <div id="picker" class="picker">
+            <button data-p="soft">Mia · soft</button>
+            <button data-p="strict">Vera · strict</button>
+            <button data-p="playful">Zoe · playful</button>
+        </div>
         <div class="buttons">
             <span class="spacer"></span>
             <button id="call" class="round idle" title="Start talking"></button>

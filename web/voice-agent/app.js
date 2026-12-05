@@ -24,6 +24,16 @@ $('#kbd').innerHTML = icon('keyboard')
 $('#typing button').innerHTML = icon('send')
 moodChip($('#mood'), NEUTRAL)
 
+// -- pick her --------------------------------------------------------------------------------------------
+const picked = () => new URLSearchParams(location.search).get('p') || 'soft'
+const markPicked = () => document.querySelectorAll('#picker button').forEach((b) => b.classList.toggle('on', b.dataset.p === picked()))
+document.querySelectorAll('#picker button').forEach((b) => (b.onclick = () => {
+    if (state.live) return
+    history.replaceState(null, '', `?p=${b.dataset.p}`)
+    markPicked()
+}))
+markPicked()
+
 // -- the call ----------------------------------------------------------------------------------------
 
 $('#call').onclick = async () => {
@@ -43,6 +53,7 @@ $('#call').onclick = async () => {
         toast('No microphone, so type instead.', 'info')
     }
     state.live = true
+    $('#picker').classList.add('locked')
     state.typing = typing
     $('#call').classList.add('live')
     $('#call').innerHTML = icon('stop')
@@ -55,6 +66,7 @@ $('#call').onclick = async () => {
 function hangUp() {
     audio.disconnect()
     state.live = state.speaking = false
+    $('#picker').classList.remove('locked')
     $('#call').classList.remove('live')
     $('#call').classList.add('idle')
     $('#call').innerHTML = icon('mic')
@@ -158,6 +170,17 @@ const HANDLERS = {
         pipe.off('voice')
         orb.mode = 'listening'
         $('#caption').classList.add('faded')
+    },
+
+    girl_mood({ value, label, why, delta }) {
+        $('#girl-mood').hidden = false
+        $('#gm-label').textContent = `${state.name}: ${label} · ${value}`
+        $('#gm-fill').style.width = `${value}%`
+        $('#gm-fill').style.background = `hsl(${Math.round(value * 1.3)}, 85%, 58%)`
+        $('#gm-why').textContent = why ? `“${why}”` : ''
+        const d = $('#gm-delta')
+        d.textContent = delta ? (delta > 0 ? `+${delta}` : `${delta}`) : ''
+        d.className = delta > 0 ? 'up' : delta < 0 ? 'down' : ''
     },
 
     error({ message }) { toast(message) },
