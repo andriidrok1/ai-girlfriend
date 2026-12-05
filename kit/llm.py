@@ -23,7 +23,7 @@ from openai import AsyncOpenAI
 
 DEFAULT_GAIN = 0.8
 TAG = re.compile(r"\[\s*([a-zA-Z_]+)(?:\s*[=:\s]\s*([0-9]*\.?[0-9]+))?\s*\]")
-SENTENCE_END = re.compile(r"[.!?…]+[\"')\]]*\s+")
+SENTENCE_END = re.compile(r"(?<!\bMr)(?<!\bMrs)(?<!\bMs)(?<!\bDr)(?<!\bSt)[.!?…]+[\"')\]]*\s+")
 
 
 LLM_KEYS = ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY")
