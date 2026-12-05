@@ -361,7 +361,7 @@ class VoiceAgent(Session):
             await self.speaker.end_turn(self.name)
             if self.pending_unlock:
                 self.pending_unlock = False
-                await self.send_json({"type": "unlock"})
+                await self.speaker.event({"type": "unlock"})  # confetti as her line starts, not before
                 await self.say_script(self.p["unlock"])
         except asyncio.CancelledError:
             raise

@@ -64,6 +64,10 @@ class Speaker:
         self._lines.put_nowait((None, {"type": "turn_done", "agent": agent, "future": done}))
         return done
 
+    async def event(self, message: dict) -> None:
+        """Send an event to the page when the audio queued before it has played (like turn_done)."""
+        self._lines.put_nowait((None, message))
+
     def stop(self) -> None:
         """Drop every queued sentence and silence the page."""
         for task in (self._tts_task, self._play_task):
