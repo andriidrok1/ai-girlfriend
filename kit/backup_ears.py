@@ -10,12 +10,10 @@ OpenAI-compatible API) as a WAV clip and comes back as text.
 
 from __future__ import annotations
 
-import array
 import asyncio
 import base64
 import io
 import logging
-import math
 import wave
 from collections.abc import Callable
 
@@ -24,12 +22,40 @@ from . import llm
 log = logging.getLogger("kit")
 
 RATE = 16000
-FRAME = 640  # 20 ms of PCM16
-START_RMS = 220  # louder than this (and 3x the room noise) is speech
-SILENCE_S = 0.8  # this much quiet ends your turn
+FRAME = 1024  # 512 samples = 32 ms of PCM16, the window Silero VAD takes at 16 kHz
+STEP = 0.032
+SPEECH_P = 0.5  # Silero says "speech" above this...
+QUIET_P = 0.35  # ...and "not speech" below this (the gap avoids flicker)
+SILENCE_S = 0.7  # this much non-speech ends your turn
 MIN_SPEECH_S = 0.35  # shorter blips (a cough, a click) are ignored
 MAX_S = 15.0
 PARTIAL_EVERY_S = 0.6  # while you talk, re-transcribe what you've said so far this often (live captions)
+
+
+class SileroVad:
+    """Silero VAD v5 (MIT, github.com/snakers4/silero-vad): speech probability for each 32 ms window."""
+
+    def __init__(self):
+        import numpy as np
+        import onnxruntime as ort
+        from pathlib import Path
+
+        opts = ort.SessionOptions()
+        opts.inter_op_num_threads = opts.intra_op_num_threads = 1
+        self._np = np
+        self._session = ort.InferenceSession(str(Path(__file__).parent / "models" / "silero_vad.onnx"), opts,
+                                             providers=["CPUExecutionProvider"])
+        self._state = np.zeros((2, 1, 128), dtype=np.float32)
+        self._context = np.zeros((1, 64), dtype=np.float32)
+        self._sr = np.array(RATE, dtype=np.int64)
+
+    def __call__(self, frame: bytes) -> float:
+        np = self._np
+        x = np.frombuffer(frame, dtype=np.int16).astype(np.float32)[None, :] / 32768.0
+        x = np.concatenate([self._context, x], axis=1)
+        out, self._state = self._session.run(None, {"input": x, "state": self._state, "sr": self._sr})
+        self._context = x[:, -64:]
+        return float(out[0][0])
 
 
 class BackupEars:
@@ -44,6 +70,7 @@ class BackupEars:
         self._noise = 300.0  # running estimate of the room's background level
         self._tasks: set[asyncio.Task] = set()
         self._frames, self._peak = 0, 0.0
+        self._vad = SileroVad()
         self._utterance = 0  # bumps every time you start talking; stale partials are dropped
         self._in_flight = 0  # partial transcriptions running right now (at most 3)
         self._seq = 0  # each partial gets a number; only a newer one may replace the caption
@@ -60,28 +87,24 @@ class BackupEars:
             self._frame(frame)
 
     def _frame(self, frame: bytes) -> None:
-        samples = array.array("h", frame)
-        rms = math.sqrt(sum(s * s for s in samples) / len(samples)) if samples else 0.0
+        p = self._vad(frame)
         self._frames += 1
-        self._peak = max(self._peak, rms)
-        if self._frames % 100 == 0:  # every 2 s: how loud the mic is, for debugging
-            log.info(f"mic level: peak {self._peak:.0f}, noise {self._noise:.0f}, talking={self._talking}")
+        self._peak = max(self._peak, p)
+        if self._frames % 60 == 0:  # every ~2 s: what the VAD thinks, for debugging
+            log.info(f"vad: max speech prob {self._peak:.2f}, talking={self._talking}")
             self._peak = 0.0
-        threshold = max(START_RMS, self._noise * 3)
-        loud = rms > threshold
         if not self._talking:
-            self._noise = 0.98 * self._noise + 0.02 * rms if not loud else self._noise
             self._buf.extend(frame)
-            del self._buf[: max(0, len(self._buf) - FRAME * 15)]  # keep 300 ms before you start
-            self._loud = self._loud + 0.02 if loud else 0.0
-            if self._loud >= 0.1:
+            del self._buf[: max(0, len(self._buf) - FRAME * 10)]  # keep ~320 ms before you start
+            self._loud = self._loud + STEP if p > SPEECH_P else 0.0
+            if self._loud >= 2 * STEP:  # two speech windows in a row
                 self._talking, self._quiet, self._since_partial = True, 0.0, 0.0
                 self._utterance += 1
                 self._on_event("start", "")
             return
         self._buf.extend(frame)
-        self._quiet = 0.0 if loud else self._quiet + 0.02
-        self._since_partial += 0.02
+        self._quiet = 0.0 if p > QUIET_P else self._quiet + STEP
+        self._since_partial += STEP
         if self._since_partial >= PARTIAL_EVERY_S and self._in_flight < 3:
             self._since_partial = 0.0
             self._in_flight += 1
@@ -93,7 +116,7 @@ class BackupEars:
             self._talking, self._loud = False, 0.0
             self._utterance += 1  # any partial still in flight is now stale
             if seconds - self._quiet >= MIN_SPEECH_S:
-                self._spawn(self._transcribe(clip))
+                self._spawn(self._transcribe(clip[: len(clip) - int(self._quiet * 0.7 * RATE) * 2]))
 
     def _spawn(self, coro) -> None:
         task = asyncio.create_task(coro)
