@@ -222,6 +222,17 @@ const HANDLERS = {
         d.className = delta > 0 ? 'up' : delta < 0 ? 'down' : ''
     },
 
+    tts_failed({ text, dials }) {
+        // Steering hiccuped even after retries: the browser says the line so the demo never goes silent.
+        if (!('speechSynthesis' in window)) return
+        const u = new SpeechSynthesisUtterance(text)
+        const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith('en'))
+        u.voice = voices.find((v) => /female|samantha|zira|aria|jenny|google us english/i.test(v.name)) || voices[0] || null
+        u.pitch = girl() === 'toxic' ? 1.15 : 1.35
+        u.rate = dials?.sarcastic || dials?.angry ? 1.05 : 1.0
+        caption(text, 'agent')
+        speechSynthesis.speak(u)
+    },
     stt_off() {
         if (!state.typing) {
             state.typing = true

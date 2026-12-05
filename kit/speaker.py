@@ -108,7 +108,9 @@ class Speaker:
                     self._playback.put_nowait(pcm)
             except Exception as e:
                 log.warning(f"TTS failed: {e}")
-                await self._send_json({"type": "error", "message": f"TTS failed: {e}"})
+                # the page reads it with the browser's own voice instead, so the call never goes silent
+                await self._send_json({"type": "tts_failed", "text": line["text"], "dials": line["dials"],
+                                       "message": f"TTS failed: {e}"})
             finally:
                 self._working = False
 

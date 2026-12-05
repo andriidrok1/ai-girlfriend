@@ -25,7 +25,7 @@ log = logging.getLogger("kit")
 
 SAMPLE_RATE = 24000  # PCM16 mono
 BUFFER_BYTES = 36000  # 0.75 s: hold back this much before the first chunk, so steering never stutters
-RETRY_WAITS = (0.5, 1.5, 4.0)  # before each retry of a 429 (too fast), 502 (engine hiccup) or 503 (busy)
+RETRY_WAITS = (0.3, 0.3, 0.5, 0.5, 0.8, 1.0, 1.5)  # before each retry of a 429 (too fast), 502 (engine hiccup) or 503 (busy)
 PLAIN_URL = "https://api.deepgram.com/v2/speak"
 TIMEOUT = aiohttp.ClientTimeout(total=None, sock_connect=5, sock_read=30)
 
