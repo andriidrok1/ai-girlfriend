@@ -1,10 +1,10 @@
-# Moody: demo script (~2 min)
+# AI Girlfriend: demo script (~2 min)
 
 Speak each line, then pause about a second: the pause is how it knows you finished.
 Wait for her to finish before the next line (the mic is muted while she talks).
 
 ## 0:00 Hook (say to judges)
-"Every voice assistant sounds the same: polite, flat, always in a good mood. We built Moody, a voice
+"Every voice assistant sounds the same: polite, flat, always in a good mood. We built AI Girlfriend, a voice
 companion with her own feelings. She has a mood, she remembers what you said, and her voice
 actually acts it out, using Deepgram steering."
 

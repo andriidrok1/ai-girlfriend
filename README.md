@@ -1,4 +1,4 @@
-# Moody 💖
+# AI Girlfriend 💖
 
 **A voice girlfriend with a real mood.** You call her, you talk, she talks back out loud, and how she
 sounds depends on what you just said. Tell her you went on a date with someone else and you'll hear it.
