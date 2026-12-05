@@ -83,7 +83,8 @@ class Tagger:
         if tags:
             name, gain = tags[0]
             self.dials = {name: max(0.3, min(1.0, float(gain))) if gain else DEFAULT_GAIN}
-        text = " ".join(TAG.sub(" ", chunk).replace("*", "").split())  # no markdown in speech
+        text = re.sub(r"\[[^\]]*\]?", " ", TAG.sub(" ", chunk))  # stage directions like [eye-roll] are never spoken
+        text = " ".join(text.replace("*", "").split())  # no markdown in speech
         return [(text, dict(self.dials))] if any(ch.isalnum() for ch in text) else []
 
 

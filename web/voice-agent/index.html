@@ -5,9 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Moody</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=M+PLUS+Rounded+1c:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap">
     <link rel="stylesheet" href="../shared/base.css">
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="cute.css">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
 </head>
 <body>
     <div class="glow"></div>
@@ -24,11 +26,13 @@
     <main>
         <section class="stage">
             <canvas id="orb"></canvas>
+            <img id="face" alt="" src="https://fonts.gstatic.com/s/e/notoemoji/latest/1f642/512.webp">
             <div class="under-orb">
                 <div id="mood" class="mood"></div>
                 <div id="base" class="chips"></div>
                 <div id="girl-mood" class="girl-mood" hidden>
                     <div class="gm-top"><span id="gm-label">fine</span><span id="gm-delta"></span></div>
+                    <div id="meter" class="meter"></div>
                     <div class="gm-bar"><i id="gm-fill"></i></div>
                     <div id="gm-why" class="gm-why"></div>
                 </div>
@@ -44,9 +48,8 @@
 
     <footer class="controls">
         <div id="picker" class="picker">
-            <button data-p="soft">Mia · soft</button>
-            <button data-p="strict">Vera · strict</button>
-            <button data-p="playful">Zoe · playful</button>
+            <button data-p="kind">🌸 Mia · kind</button>
+            <button data-p="toxic">😈 Lexi · toxic</button>
         </div>
         <div class="buttons">
             <span class="spacer"></span>
@@ -61,6 +64,7 @@
     </footer>
 
     <div id="toast"></div>
+    <p class="credit">Animated emoji: Google Noto, CC BY 4.0</p>
     <script type="module" src="app.js"></script>
 </body>
 </html>

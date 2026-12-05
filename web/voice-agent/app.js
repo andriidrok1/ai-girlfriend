@@ -25,7 +25,7 @@ $('#typing button').innerHTML = icon('send')
 moodChip($('#mood'), NEUTRAL)
 
 // -- pick her --------------------------------------------------------------------------------------------
-const picked = () => new URLSearchParams(location.search).get('p') || 'soft'
+const picked = () => new URLSearchParams(location.search).get('p') || 'kind'
 const markPicked = () => document.querySelectorAll('#picker button').forEach((b) => b.classList.toggle('on', b.dataset.p === picked()))
 document.querySelectorAll('#picker button').forEach((b) => (b.onclick = () => {
     if (state.live) return
@@ -33,6 +33,32 @@ document.querySelectorAll('#picker button').forEach((b) => (b.onclick = () => {
     markPicked()
 }))
 markPicked()
+
+// -- cute bits ---------------------------------------------------------------------------------------------
+const FACES = {
+    kind: [[80, '1f970'], [60, '1f60a'], [40, '1f642'], [20, '1f622'], [0, '1f62d']],
+    toxic: [[80, '1f60f'], [60, '1f608'], [40, '1f644'], [20, '1f624'], [0, '1f621']],
+}
+const girl = () => (picked() === 'toxic' ? 'toxic' : 'kind')
+function setFace(mood) {
+    const cp = FACES[girl()].find(([t]) => mood >= t)[1]
+    const face = $('#face'), src = `https://fonts.gstatic.com/s/e/notoemoji/latest/${cp}/512.webp`
+    if (face.src !== src) { face.src = src; face.classList.remove('pop'); void face.offsetWidth; face.classList.add('pop') }
+}
+function burst(chars) {
+    for (let i = 0; i < 7; i++) {
+        const s = document.createElement('span')
+        s.className = 'floaty'
+        s.textContent = chars[i % chars.length]
+        s.style.left = 35 + Math.random() * 30 + '%'
+        s.style.animationDelay = i * 80 + 'ms'
+        document.body.append(s)
+        setTimeout(() => s.remove(), 1800)
+    }
+}
+function applyGirl() { document.body.dataset.girl = girl(); setFace(girl() === 'toxic' ? 35 : 65) }
+document.querySelectorAll('#picker button').forEach((b) => b.addEventListener('click', applyGirl))
+applyGirl()
 
 // -- the call ----------------------------------------------------------------------------------------
 
@@ -153,6 +179,7 @@ const HANDLERS = {
     speak({ text, dials }) {
         const m = mood(dials)
         state.speaking = true
+        $('#face').classList.add('talking')
         orb.mode = 'speaking'
         orb.color = m.color
         document.documentElement.style.setProperty('--mood', m.color)
@@ -166,6 +193,7 @@ const HANDLERS = {
         }
     },
     turn_done() {
+        $('#face').classList.remove('talking')
         state.speaking = false
         pipe.off('voice')
         orb.mode = 'listening'
@@ -176,11 +204,34 @@ const HANDLERS = {
         $('#girl-mood').hidden = false
         $('#gm-label').textContent = `${state.name}: ${label} · ${value}`
         $('#gm-fill').style.width = `${value}%`
-        $('#gm-fill').style.background = `hsl(${Math.round(value * 1.3)}, 85%, 58%)`
+        $('#meter').innerHTML = Array.from({ length: 5 }, (_, i) =>
+            `<span class="${i < Math.round(value / 20) ? 'on' : ''}">${girl() === 'kind' ? '♥' : '🖤'}</span>`).join('')
+        $('#meter').animate([{ transform: 'scale(1.15)' }, { transform: 'scale(1)' }], 300)
+        setFace(value)
+        if (delta > 0) burst(girl() === 'kind' ? ['💖', '✨', '🌸'] : ['💚', '😈', '✨'])
+        if (delta < 0) {
+            burst(girl() === 'kind' ? ['💧', '🥺'] : ['💢', '💨', '🙄'])
+            $('#face').classList.add('shake'); setTimeout(() => $('#face').classList.remove('shake'), 400)
+        }
+        if (value >= 90 && delta > 0 && window.confetti) confetti({ particleCount: 90, spread: 75, colors: ['#FF8FAB', '#FFB38A', '#C59BFF', '#B6FF5C', '#fff'] })
         $('#gm-why').textContent = why ? `“${why}”` : ''
         const d = $('#gm-delta')
         d.textContent = delta ? (delta > 0 ? `+${delta}` : `${delta}`) : ''
         d.className = delta > 0 ? 'up' : delta < 0 ? 'down' : ''
+    },
+
+    unlock() {
+        burst(['💖', '💘', '✨', '🥰'])
+        if (window.confetti) confetti({ particleCount: 160, spread: 100, colors: ['#FF8FAB', '#FFB38A', '#C59BFF', '#B6FF5C', '#fff'] })
+    },
+    hangup({ name }) {
+        setTimeout(() => {
+            const el = document.createElement('div')
+            el.className = 'hangup'
+            el.innerHTML = `<div>📵<br>${name} hung up on you<br><small>tap to try again</small></div>`
+            el.onclick = () => { el.remove(); hangUp() }
+            document.body.append(el)
+        }, 2500)
     },
 
     error({ message }) { toast(message) },

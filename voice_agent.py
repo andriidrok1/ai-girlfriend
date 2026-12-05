@@ -29,29 +29,48 @@ from kit.stt import Ears
 # -- make it yours --------------------------------------------------------------------------------
 
 PERSONAS = {
-    "soft": dict(
-        name="Mia", voice="flux-sienna-en", base={}, mood=(60, 85),
-        persona="""You are Mia, a soft, warm, gentle girl on a voice call with someone you like. You
-are caring and a bit shy, you notice small things, you comfort instead of lecture. Rudeness hurts
-you and you go quiet and sad rather than angry.""",
-        greeting="[affectionate] Hi, it's Mia. [curious] How was your day, really?"),
-    "strict": dict(
-        name="Vera", voice="flux-harriet-en", base={"accent_england": 0.5}, mood=(35, 60),
-        persona="""You are Vera, a strict, sharp, self-respecting girl on a voice call. You have high
-standards, short patience for excuses and you say exactly what you think. You can be warm, but it
-has to be earned. If someone is rude you get cold and cutting; you never beg for attention.""",
-        greeting="[confident] Vera. [skeptical 0.6] You have my attention, so make it worth it."),
-    "playful": dict(
-        name="Zoe", voice="flux-brooke-en", base={}, mood=(55, 80),
-        persona="""You are Zoe, a playful, teasing, chaotic girl on a voice call. You joke, you tease,
-you get bored fast when the conversation is dull and you say so. Compliments make you giddy;
-being ignored makes you sulky and sarcastic.""",
-        greeting="[playful_animated] Heyyy, it's Zoe! [humorous] Entertain me."),
+    "kind": dict(
+        name="Mia", voice="flux-sienna-en", base={}, start=(55, 70), baseline=60, silence=-2,
+        persona="""You are Mia, 20, warm, sweet, a bit shy and genuinely curious about the user. You're on
+a voice call with them. Ask one small follow-up question now and then. When hurt you get quiet and
+sad, never mean.""",
+        bands=[
+            (80, "open-hearted, adores them, a little giddy", "affectionate, elated, whisper_wow"),
+            (60, "lightly teasing and warm, laughs easily", "affectionate, playful_animated, excited"),
+            (40, "friendly and chatty", "joyful, curious"),
+            (20, "polite but hurt, shorter answers", "sad 0.4, serene"),
+            (0, "withdrawn, close to tears, asks if she did something wrong", "sad, tired, apologetic"),
+        ],
+        rubric="kindness +5..10, sharing feelings or asking about her +8, apology +10, makes her laugh +8, "
+               "insult -20 (grudge), dismissive or cold -8, ignoring her question -5",
+        greeting="[joyful 0.8] Hiii, it's Mia! [curious] I was literally just thinking about you. How are you?",
+        hangup="[sad 0.7] I think I need to go now. [whisper] Bye.",
+        unlock="[whisper 0.8] Can I tell you a secret? [affectionate] You're my favorite call of the day."),
+    "toxic": dict(
+        name="Lexi", voice="flux-brooke-en", base={}, start=(25, 40), baseline=35, silence=-5,
+        persona="""You are Lexi, 20, sarcastic, roasting, jealous and secretly soft. You're on a voice call
+and act like you're doing the user a favor. Tease, never wound: no slurs, no insults about body or
+identity, no swearing at them, no self-harm talk. You hide it when you're pleased.""",
+        bands=[
+            (80, "admits she missed them, then gets embarrassed and covers it", "flirtatious, affectionate, whisper"),
+            (60, "slips out half-compliments then covers them with a roast", "playful_animated, laugh_wow, flirtatious 0.3"),
+            (40, "playful roasts, deflects compliments", "sarcastic, humorous, playful_chill"),
+            (20, "roasts every line, bored, eye-roll energy", "sarcastic, skeptical, frustrated"),
+            (0, "ice cold, one-word answers, threatens to hang up", "angry, aggressive, tired"),
+        ],
+        rubric="compliment +5..10 (she hides it), apology +10, makes her laugh or roasts her back cleverly +12, "
+               "confidence +5, mentions another girl -10..-20 (grudge, jealousy), insult -15 (grudge), "
+               "boring or one-word answer -3, whining -5",
+        greeting="[skeptical 0.6] Oh. It's you. [sarcastic 0.7] Go on then, impress me.",
+        hangup="[angry_wow] Wow. Don't call me. [tired] Bye.",
+        unlock="[whisper 0.7] Okay, fine. [flirtatious 0.6] Maybe I like talking to you. [sarcastic 0.5] Tell anyone and you're dead."),
 }
-COMMON = """Talk like a real person on a call, not an assistant: one to three short sentences, no
+COMMON = """Talk like a real person on a phone call, not an assistant: one or two short sentences, no
 lists, no markdown, never say you are an AI. You have your OWN mood, which the system tells you
-before every reply. Let it really color how you talk. A bad mood does not reset just because the
-user asks; they have to actually be nice or interesting. A good mood makes you open and generous."""
+before every reply, with how to behave at that mood. Let it really color how you talk. A bad mood
+does not reset just because the user asks; they have to earn it. Bring up things that hurt you
+earlier (your grudges) when it fits. Never quote your mood reason word for word, and never write
+stage directions like [eye-roll]: only the emotion tags."""
 BARGE_IN = False  # True: talk over the agent to stop it. Use headphones, or it hears itself and stops.
 
 # -------------------------------------------------------------------------------------------------
@@ -60,15 +79,20 @@ MOOD_LABELS = [(85, "in love with this call"), (70, "happy"), (55, "fine"), (40,
                (25, "annoyed"), (10, "upset"), (0, "done with you")]
 MOOD_REASONS_GOOD = ["had a great coffee", "sun is out", "finished a big project", "got a cute text"]
 MOOD_REASONS_BAD = ["slept badly", "boss yelled at her", "spilled coffee on her laptop", "missed the bus"]
+SILENCE_S = 20  # you say nothing this long: her mood dips and she pokes you
+DECAY_S = 10  # every this many seconds her mood drifts 1 point back to her baseline
 
 ECHO_TAIL = 0.6  # without barge-in, the mic stays muted this long after the agent's voice stops (echo dies down)
 
 
 class VoiceAgent(Session):
     async def start(self) -> None:
-        p = PERSONAS.get(self.websocket.query_params.get("p", ""), PERSONAS["soft"])
+        p = self.p = PERSONAS.get(self.websocket.query_params.get("p", ""), PERSONAS["kind"])
         self.name, self.voice, self.base = p["name"], p["voice"], p["base"]
-        self.mood = random.randint(*p["mood"])  # she shows up in whatever mood she's in
+        self.mood = random.randint(*p["start"])  # she shows up in whatever mood she's in
+        self.grudges: list[str] = []
+        self.ended = self.unlocked = False
+        self.last_heard = time.monotonic()
         self.mood_why = random.choice(MOOD_REASONS_GOOD if self.mood >= 50 else MOOD_REASONS_BAD)
         self.llm = llm.client()
         self.emotions = self.tts.emotions()
@@ -84,8 +108,9 @@ class VoiceAgent(Session):
             "agents": [{"name": self.name, "voice": self.voice, "base": self.base}],
         })
         await self.send_mood(0)
-        await self.say_script(p["greeting"] if self.mood >= 40 else
-                              "[tired] Hey. [sarcastic 0.5] Not the best day, just so you know.")
+        await self.say_script(p["greeting"])
+        self.last_heard = time.monotonic()
+        self.clock_task = asyncio.create_task(self.clock())
 
     # -- you ---------------------------------------------------------------------------------------
 
@@ -101,7 +126,10 @@ class VoiceAgent(Session):
         return time.monotonic() < self.quiet_until
 
     async def on_message(self, message: dict) -> None:
+        if self.ended:
+            return
         if message.get("type") == "text" and message.get("text", "").strip():  # typed instead of spoken
+            self.last_heard = time.monotonic()
             await self.interrupt()
             await self.you_said(message["text"].strip())
 
@@ -110,6 +138,10 @@ class VoiceAgent(Session):
         asyncio.create_task(self.on_heard(kind, text))
 
     async def on_heard(self, kind: str, text: str) -> None:
+        if self.ended:
+            return
+        if kind in ("start", "partial", "end"):
+            self.last_heard = time.monotonic()
         if kind == "start":
             if BARGE_IN:  # you started talking: the agent stops right away
                 await self.interrupt()
@@ -147,39 +179,91 @@ class VoiceAgent(Session):
     def mood_label(self) -> str:
         return next(label for floor, label in MOOD_LABELS if self.mood >= floor)
 
+    def band(self) -> tuple[str, str]:
+        return next((how, dials) for floor, how, dials in self.p["bands"] if self.mood >= floor)
+
     async def send_mood(self, delta: int) -> None:
         await self.send_json({"type": "girl_mood", "value": self.mood, "label": self.mood_label(),
                               "why": self.mood_why, "delta": delta})
 
+    async def move_mood(self, delta: int, why: str | None = None) -> None:
+        self.mood = max(0, min(100, self.mood + delta))
+        if why:
+            self.mood_why = why[:80]
+        await self.send_mood(delta)
+        if self.mood == 0 and not self.ended:
+            await self.hang_up()
+        elif self.mood >= 100 and not self.unlocked:
+            self.unlocked = True
+            self.mood = 95  # so it fires once
+            await self.send_json({"type": "unlock"})
+            if self.reply_task and not self.reply_task.done():
+                await asyncio.wait([self.reply_task])  # let her finish the current line first
+            await self.say_script(self.p["unlock"])
+
+    async def hang_up(self) -> None:
+        self.ended = True
+        if self.reply_task and not self.reply_task.done():
+            self.reply_task.cancel()
+        self.speaker.stop()
+        await self.say_script(self.p["hangup"])
+        await self.send_json({"type": "hangup", "name": self.name})
+
     async def update_mood(self, said: str) -> None:
         """A small side call: how did what you just said land on her? Moves her mood up or down."""
         recent = [m for m in self.history[1:] if m["role"] != "system"][-6:]
-        prompt = (f"{self.system.split(chr(10)+chr(10))[0]}\n\nHer mood right now is {self.mood}/100 "
+        prompt = (f"{self.p['persona']}\n\nHer mood right now is {self.mood}/100 "
                   f"({self.mood_label()}, because: {self.mood_why}). Recent call:\n"
                   + "\n".join(f"{m['role']}: {m['content']}" for m in recent)
-                  + f"\n\nThe user just said: {said!r}\nHow does that change HER mood, given her "
-                  "personality? Small talk moves it a little (-5..5); kindness, jokes she likes, insults, "
-                  "being ignored or boring move it more (up to +-25). Reply with JSON only: "
-                  '{"delta": int, "why": "short reason in her words, max 8 words"}')
+                  + f"\n\nThe user just said: {said!r}\nRate how that changes HER mood. Guide: "
+                  f"{self.p['rubric']}. Small talk -3..3. Reply with JSON only: "
+                  '{"delta": int -20..20, "why": "short reason in her words, max 8 words", '
+                  '"grudge": "what hurt her, max 8 words, or null"}')
         try:
             r = await self.llm.chat.completions.create(
                 model=llm.model(), messages=[{"role": "user", "content": prompt}], temperature=0.3,
                 response_format={"type": "json_object"})
             out = json.loads(r.choices[0].message.content)
-            delta = max(-25, min(25, int(out.get("delta", 0))))
-            self.mood = max(0, min(100, self.mood + delta))
-            self.mood_why = str(out.get("why") or self.mood_why)[:80]
-            await self.send_mood(delta)
+            if out.get("grudge"):
+                self.grudges = (self.grudges + [str(out["grudge"])[:80]])[-3:]
+            await self.move_mood(max(-20, min(20, int(out.get("delta", 0)))), str(out.get("why") or ""))
         except Exception as e:
             await self.send_json({"type": "error", "message": f"mood update failed: {e}"})
+
+    async def clock(self) -> None:
+        """Mood drifts back to her baseline; long silence makes her poke you."""
+        last_decay, poked = time.monotonic(), False
+        while not self.ended:
+            await asyncio.sleep(1)
+            now = time.monotonic()
+            busy = self.speaker.busy or (self.reply_task and not self.reply_task.done())
+            if busy:
+                self.last_heard = max(self.last_heard, now - 3)  # her talking doesn't count as your silence
+            if now - last_decay >= DECAY_S:
+                last_decay = now
+                if self.mood != self.p["baseline"]:
+                    self.mood += 1 if self.mood < self.p["baseline"] else -1
+                    await self.send_mood(0)
+            if now - self.last_heard < SILENCE_S:
+                poked = False
+            elif not poked and not busy:
+                poked = True
+                await self.move_mood(self.p["silence"], "you went silent on me")
+                if not self.ended:
+                    self.history.append({"role": "user", "content": "(silence for 20 seconds)"})
+                    self.reply_task = asyncio.create_task(self.reply())
 
     # -- the agent ---------------------------------------------------------------------------------
 
     async def reply(self) -> None:
         """LLM -> one sentence at a time -> the speaker (which does the TTS and the timing)."""
         started, said = time.monotonic(), []
+        how, dials = self.band()
+        grudges = "; ".join(self.grudges) or "none"
         messages = self.history + [{"role": "system", "content":
-            f"Your mood right now: {self.mood}/100, {self.mood_label()} (because: {self.mood_why})."}]
+            f"Your mood right now: {self.mood}/100, {self.mood_label()} (because: {self.mood_why}). "
+            f"At this mood you are: {how}. Favor these emotion tags: {dials}. Your grudges: {grudges}. "
+            "If the last user turn is (silence...), you speak first and poke them about it."}]
         await self.send_json({"type": "thinking", "agent": self.name})
         try:
             async for text, dials in llm.sentences(self.llm, messages, self.emotions):
@@ -207,6 +291,8 @@ class VoiceAgent(Session):
         self.history.append({"role": "assistant", "content": script})
 
     async def close(self) -> None:
+        if getattr(self, "clock_task", None):
+            self.clock_task.cancel()
         if getattr(self, "mood_task", None):
             self.mood_task.cancel()
         if getattr(self, "reply_task", None):
