@@ -115,8 +115,10 @@ class Speaker:
             except Exception as e:
                 log.warning(f"TTS failed: {e}")
                 # the page reads it with the browser's own voice instead, so the call never goes silent
-                await self._send_json({"type": "tts_failed", "text": line["text"], "dials": line["dials"],
-                                       "message": f"TTS failed: {e}"})
+                # in order, after the audio before it, and held for about as long as the browser takes to say
+                # it: the mic stays muted (or she'd hear herself) and the next line doesn't talk over it
+                self._playback.put_nowait({"type": "tts_failed", "text": line["text"], "dials": line["dials"],
+                                           "message": f"TTS failed: {e}", "hold": 0.5 + 0.33 * len(line["text"].split())})
             finally:
                 self._working = False
 
@@ -133,7 +135,7 @@ class Speaker:
                     await self._send_audio(piece)
                     self._clock += len(piece) / BYTES_PER_S
             else:  # an event: send it when the audio before it has played
-                future = item.pop("future", None)
+                future, hold = item.pop("future", None), item.pop("hold", 0)
                 try:
                     if (wait := self._clock - loop.time()) > 0:
                         await asyncio.sleep(wait)
@@ -142,5 +144,7 @@ class Speaker:
                         future.set_result(False)
                     raise
                 await self._send_json(item)
+                if hold:
+                    self._clock = max(self._clock, loop.time()) + hold
                 if future and not future.done():
                     future.set_result(True)

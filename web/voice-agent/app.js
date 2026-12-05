@@ -195,6 +195,7 @@ const HANDLERS = {
         state.waitingFirstWord = true
     },
     interrupted() {
+        if ('speechSynthesis' in window) speechSynthesis.cancel() // a browser-voiced line stops too
         $('#face').classList.remove('talking')
         ribbon?.cut()
         state.speaking = false
@@ -298,7 +299,8 @@ const HANDLERS = {
         el.innerHTML = `<div>📵<br>${name} hung up on you<br><small>tap to try again</small></div>`
         el.onclick = () => el.remove()
         document.body.append(el)
-        hangUp()
+        state.live = false // a late close event doesn't toast
+        setTimeout(hangUp, 400) // the last ~0.1 s of her "Bye" is still playing here: don't cut it off
     },
 
     error({ message }) { toast(message) },
