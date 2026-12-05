@@ -53,8 +53,8 @@ class Speaker:
         return (self._working or not self._lines.empty() or not self._playback.empty()
                 or self._clock > asyncio.get_running_loop().time())
 
-    async def say(self, agent: str, voice: str, text: str, dials: dict[str, float]) -> None:
-        line = {"agent": agent, "id": next(self._ids), "text": text, "dials": dials}
+    async def say(self, agent: str, voice: str, text: str, dials: dict[str, float], pace: float | None = None) -> None:
+        line = {"agent": agent, "id": next(self._ids), "text": text, "dials": dials, "pace": pace}
         await self._send_json({"type": "sentence", **line})
         self._lines.put_nowait((voice, line))
 
@@ -103,7 +103,7 @@ class Speaker:
             started, first = time.monotonic(), True
             await self._send_json({"type": "tts", "agent": line["agent"], "id": line["id"]})
             try:
-                async for pcm in self.tts.speak(voice, line["text"], line["dials"]):
+                async for pcm in self.tts.speak(voice, line["text"], line["dials"], line.get("pace")):
                     if first:
                         first = False
                         ms = round((time.monotonic() - started) * 1000)

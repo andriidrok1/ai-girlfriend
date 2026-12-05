@@ -67,9 +67,10 @@ class Tts:
         return found or ["excited", "curious", "sarcastic", "sympathetic", "serene", "angry", "sad",
                          "whisper", "confident", "playful_chill", "skeptical", "joyful"]
 
-    async def speak(self, voice: str, text: str, dials: dict[str, float]) -> AsyncIterator[bytes]:
+    async def speak(self, voice: str, text: str, dials: dict[str, float],
+                    pace: float | None = None) -> AsyncIterator[bytes]:
         """Say one sentence. Yields PCM16 24 kHz chunks; the first one is at least 0.75 s (or the whole line)."""
-        chunks = self._steer(voice, text, dials) if self.steering else self._plain(voice, text)
+        chunks = self._steer(voice, text, dials, pace) if self.steering else self._plain(voice, text)
         held = bytearray()
         async for chunk in chunks:
             if held is not None:
@@ -88,8 +89,11 @@ class Tts:
 
     # -- the two backends ------------------------------------------------------------------------
 
-    async def _steer(self, voice: str, text: str, dials: dict[str, float]) -> AsyncIterator[bytes]:
+    async def _steer(self, voice: str, text: str, dials: dict[str, float],
+                     pace: float | None = None) -> AsyncIterator[bytes]:
         body = {"voice": voice, "text": text[:600], "dials": dials, "context_id": self._contexts.get(voice)}
+        if pace:
+            body["pace"] = pace
         headers = {"Authorization": f"Bearer {self.steer_token}"}
         for wait in (*RETRY_WAITS, None):
             async with self._session().post(f"{self.steer_url}/speak", json=body, headers=headers) as resp:

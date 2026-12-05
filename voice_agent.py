@@ -113,6 +113,16 @@ MOOD_LABELS = [(85, "in love with this call"), (70, "happy"), (55, "fine"), (40,
                (25, "annoyed"), (10, "upset"), (0, "done with you")]
 MOOD_REASONS_GOOD = ["had a great coffee", "sun is out", "finished a big project", "got a cute text"]
 MOOD_REASONS_BAD = ["slept badly", "he took forever to call", "her friend saw him liking some girl's post", "missed the bus"]
+# Voice: each reply has one TONE under every sentence, plus a light per-sentence ACCENT.
+TONE_GAIN, ACCENT_GAIN = 0.5, 0.3
+QUIET, MID, LOUD = 0, 1, 2
+ENERGY = {**{e: QUIET for e in ("sad", "tired", "sympathetic", "serene", "whisper", "apologetic", "serene_wow",
+                                 "whisper_wow")},
+          **{e: MID for e in ("sarcastic", "skeptical", "curious", "playful_chill", "confident", "humorous",
+                               "affectionate", "flirtatious", "frustrated", "enunciate")},
+          **{e: LOUD for e in ("excited", "playful_animated", "joyful", "elated", "enthusiastic", "amazed", "angry",
+                                "aggressive", "panicked", "terrified", "laugh_wow", "angry_wow")}}
+PACE = {QUIET: 0.95, MID: 1.0, LOUD: 1.05}
 MAX_SENTENCES = 3
 MAX_WORDS = 40  # per reply; a longer sentence still plays if it's the first one
 UNLOCK_AT = 95  # her secret line + confetti, once per call
@@ -130,6 +140,7 @@ class VoiceAgent(Session):
         self.grudges: list[str] = []
         self.ended = self.unlocked = self.pending_unlock = False
         self.turn_lock = asyncio.Lock()
+        self.tone: str | None = None
         self.betrayed = False  # he did something catastrophic this call: trust comes back at half speed
         self.last_chance_used = False  # the first time her mood hits 0 she gives him one more chance
         self.last_delta = 0
@@ -349,6 +360,7 @@ class VoiceAgent(Session):
             + "If the last user turn is (silence...), you speak first and poke them about it. "
             + self.p["signature"]}]
         await self.send_json({"type": "thinking", "agent": self.name})
+        self.tone = None  # picked from her first sentence
         try:
             async for text, dials in llm.sentences(self.llm, messages, self.emotions):
                 if not said:
@@ -359,12 +371,9 @@ class VoiceAgent(Session):
                 max_w = self.p.get("upset_words", 75) if upset else self.p.get("max_words", MAX_WORDS)
                 if len(said) >= max_s or (said and words > max_w):
                     break  # the LLM ignores "be short" sometimes; a voice call can't wait
-                if not dials:  # she forgot the tag: speak in her mood's voice, not a flat one
-                    name, _, gain = dials_hint.split(",")[0].strip().partition(" ")
-                    dials = {name: float(gain or llm.DEFAULT_GAIN)} if name in self.emotions else {}
-                dials = self.smooth(dials)
+                dials, pace = self.voice_for(dials)  # one intonation per reply, emotions as accents
                 said.append(llm.tagged(text, dials))
-                await self.speaker.say(self.name, self.voice, text, {**self.base, **dials})
+                await self.speaker.say(self.name, self.voice, text, {**self.base, **dials}, pace)
             await self.speaker.end_turn(self.name)
             if self.pending_unlock:
                 self.pending_unlock = False
@@ -380,18 +389,26 @@ class VoiceAgent(Session):
             if said:
                 self.history.append({"role": "assistant", "content": " ".join(said)})
 
-    def smooth(self, dials: dict[str, float]) -> dict[str, float]:
-        """Emotions glide instead of jumping: cap the strength, and when the emotion changes, keep a bit of
-        the last one mixed in for this sentence."""
+    def voice_for(self, dials: dict[str, float]) -> tuple[dict[str, float], float]:
+        """One intonation per reply, emotions on top. The first sentence's emotion becomes the reply's
+        TONE (same strength under every sentence); each later sentence adds its own emotion as a light
+        ACCENT, but only from a neighbouring energy level, so there's never a whisper-to-shout jump.
+        Pace is set once per reply too."""
+        name = next(iter(dials), None)
+        if self.tone is None:
+            self.tone = name or self.band_emotion()
+        level = ENERGY.get(self.tone, 1)
+        out = {self.tone: TONE_GAIN} if self.tone else {}
+        if name and name != self.tone and abs(ENERGY.get(name, 1) - level) <= 1:
+            out[name] = ACCENT_GAIN
+        elif name == self.tone and self.tone:
+            out[self.tone] = TONE_GAIN + 0.1
         cap = self.p.get("gain_cap", 1.0)
-        new = {k: min(v, cap) for k, v in dials.items()}
-        prev = getattr(self, "prev_dials", {})
-        if prev and new and set(prev) != set(new):
-            (pk, pv), = list(prev.items())[:1]
-            nk, nv = next(iter(new.items()))
-            new = {nk: round(nv * 0.8, 2), pk: round(min(pv, cap) * 0.4, 2)}
-        self.prev_dials = {k: v for k, v in dials.items()}  # remember the pure emotion, not the blend
-        return new
+        return {k: min(v, cap) for k, v in out.items()}, PACE[level]
+
+    def band_emotion(self) -> str | None:
+        name = self.band()[1].split(",")[0].strip().split(" ")[0]
+        return name if name in self.emotions else None
 
     async def say_script(self, script: str) -> asyncio.Future:
         """Say a fixed line, tags and all, without asking the LLM."""
