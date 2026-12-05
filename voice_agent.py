@@ -494,8 +494,13 @@ class VoiceAgent(Session):
                     text = rest
                 await self.speaker.say(self.name, self.voice, text, {**self.base, **dials}, pace, spoken(text))
             await self.speaker.end_turn(self.name)
-            if self.pending_unlock:
+            if self.mood_task and not self.mood_task.done():  # her words are queued; the mood that can cross
+                await asyncio.wait({self.mood_task}, timeout=4)  # the unlock line usually lands right about now
+            if self.pending_unlock and not self.ended:
                 self.pending_unlock = False
+                if said:  # her reply goes in the history before the unlock line
+                    self.history.append({"role": "assistant", "content": " ".join(said)})
+                    self.last_reply, said = re.sub(r"\[[^\]]*\]", "", " ".join(said)), []
                 await self.speaker.event({"type": "unlock"})  # confetti as her line starts, not before
                 await self.say_script(self.p["unlock"])
         except asyncio.CancelledError:
