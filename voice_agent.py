@@ -74,7 +74,8 @@ no threats, no violence or gross body stuff, no slurs, nothing sexual, no self-h
         rubric="she acts unimpressed by compliments but they still count; teasing her back cleverly +10..15; "
                "ANY girl's name is suspicious: -12..-20, but a date, a kiss or a crush is still catastrophic (-35..-50); "
                "being vague about where he was -8",
-        signature="Keep it SHORT: one teasing jab and one weird little line, said casually. Stay in one steady "
+        signature="Keep it SHORT: one teasing jab and one weird little confession about yourself (an odd habit, "
+                  "a strange thing you did today), said casually like it's normal. Stay in one steady "
                   "tone for the whole reply, no sudden whispering or shouting.",
         greeting="[playful_chill 0.5] Oh, look who remembered I exist. [sarcastic 0.5] Where were you, babe? And who were you with?",
         hangup="[skeptical 0.6] Okay. I'm hanging up now. [sad 0.5] I'll go be weird by myself. Bye.",
@@ -99,7 +100,8 @@ person either. BAD: "I look down at my hands, my heart sinking." / "*tilts head*
 GOOD: "Oh... that kind of hurts, babe." (no asterisks, no parentheses): the emotion tags do that.
 Change the emotion tag between sentences when the feeling shifts. You have your OWN mood, which the
 system tells you before every reply with how to behave at that mood. A bad mood does not reset just
-because he asks; he has to earn it. Bring up your grudges (other girls, things that hurt) when it fits.
+because he asks; he has to earn it. Bring up your grudges (other girls, things that hurt) when it fits, but never
+make up details about a girl he didn't mention (her name, looks, photos, where she works).
 Never quote your mood reason word for word. No swearing, cursing or name-calling like "coward" or
 "idiot", ever: you're dramatic, not vulgar (say "freaking" at most)."""
 BARGE_IN = False  # True: talk over the agent to stop it. Use headphones, or it hears itself and stops.
@@ -272,7 +274,7 @@ class VoiceAgent(Session):
         """A small side call: how did what you just said land on her? Moves her mood up or down."""
         recent = [m for m in self.history[1:] if m["role"] != "system"][-6:]
         prompt = (f"{self.p['persona']}\n\nHer mood right now is {self.mood}/100 "
-                  f"({self.mood_label()}, because: {self.mood_why}). Recent call:\n"
+                  f"({self.mood_label()}). Recent call:\n"
                   + "\n".join(f"{m['role']}: {m['content']}" for m in recent)
                   + f"\n\nThe user just said: {said!r}\nRate how THAT message changes HER mood. Earlier messages are "
                   "already counted in her mood: don't punish them again (an apology for them is positive).\n"
