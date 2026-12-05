@@ -131,7 +131,20 @@ class Tagger:
         chunk, self.buffer = self.buffer, ""
         return self._finish(chunk)
 
+    def _bare_tags(self, chunk: str) -> str:
+        """The LLM sometimes drops the brackets: "whisper I just..." / "sad 0.9 tired Do you...". Bracket them."""
+        words = set(self.allowed) | {"crying", "sobbing", "softly", "quietly"}
+        # lowercase tag words at the very start, followed by a capitalized sentence: "sad 0.9 tired Do you..."
+        m = re.match(r"^\s*((?:(?:%s)(?:\s+[0-9]*\.?[0-9]+)?[\s,:]+)+)(?=[A-Z\"'.…])"
+                     % "|".join(map(re.escape, sorted(words, key=len, reverse=True))), chunk)
+        if not m or not any(ch.isalpha() for ch in chunk[m.end():]):
+            return chunk
+        parts = re.findall(r"([a-zA-Z_]+)(?:\s+([0-9]*\.?[0-9]+))?", m.group(1))
+        tags = "".join(f"[{n} {g}]" if g else f"[{n}]" for n, g in parts if n.lower() in self.allowed)
+        return tags + " " + chunk[m.end():]
+
     def _finish(self, chunk: str) -> list[tuple[str, dict[str, float]]]:
+        chunk = self._bare_tags(chunk)
         tags = [(name.lower(), gain) for name, gain in TAG.findall(chunk) if name.lower() in self.allowed]
         if tags:
             name, gain = tags[0]

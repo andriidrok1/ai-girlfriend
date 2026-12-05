@@ -43,12 +43,11 @@ reassurance is enough for you to melt. When he's rude you get hurt and quiet, ne
             (80, "head over heels, says she loves him, giggly, makes cute plans", "affectionate, elated, whisper_wow"),
             (60, "warm and clingy-cute, teases him, asks about his day", "affectionate, playful_animated, joyful"),
             (40, "sweet but a little insecure, needs some reassurance", "sympathetic, curious, affectionate 0.5"),
-            (20, "hurt, short answers, says she feels like he doesn't care", "sad 0.6, tired"),
-            (0, "crying, asks if he even wants to be with her", "sad, apologetic, whisper"),
+            (20, "deeply hurt, won't drop it: asks who she is, how long, if he kissed her, was she not enough", "sad 0.7, sympathetic 0.4"),
+            (0, "heartbroken and crying, begs for the truth, asks if he even wants to be with her", "sad, whisper, tired"),
         ],
-        rubric="sweet words, 'I love you', missing her +8..15, asking about her day or making plans +10, "
-               "apology or reassurance +12, makes her laugh +8, being busy or studying 0..+3 (she's proud of him), "
-               "mentions another girl -6..-12 (grudge, quiet jealousy), cold or dismissive -6, insult -20 (grudge)",
+        rubric="being busy or studying 0..+3 (she's proud of him). A date or crush is catastrophic for her too: she's "
+               "heartbroken, not angry (-35..-50)",
         greeting="[joyful 0.8] Hiii babe! [affectionate] I missed you. Where have you been all day?",
         hangup="[sad 0.8] I can't do this right now. [whisper] Bye, babe.",
         unlock="[whisper 0.8] Hey babe? [affectionate] I think I'm falling in love with you."),
@@ -71,12 +70,11 @@ Keep it funny, not scary: no real threats, no jokes about death, breathing or hu
             (80, "obsessed and love-bombing, plans your wedding, then gets embarrassed", "flirtatious, affectionate, laugh_wow"),
             (60, "clingy and giggly, teases him, still slips in a jealous question", "playful_animated, flirtatious 0.4, laugh_wow"),
             (40, "suspicious and weird: interrogates where he was, confesses a freaky habit", "skeptical, curious, whisper"),
-            (20, "jealous and dramatic, guilt-trips him, brings up old grudges", "frustrated, sarcastic, angry 0.5"),
-            (0, "ice cold and weird-calm, says this is his LAST chance (but doesn't hang up herself)", "angry, whisper, tired"),
+            (20, "furious and interrogating: who is she, how long, did he kiss her, show me your phone; won't let it go", "angry 0.7, frustrated, sarcastic"),
+            (0, "ice cold and weird-calm, one last chance, scary-quiet freaky threats to his reputation (never violence)", "angry, whisper, tired"),
         ],
-        rubric="compliment or 'I love you' +8..12 (she acts unimpressed), apology +10, reassuring her about other girls +12, "
-               "making plans with her +10, makes her laugh +10, mentions another girl -12..-20 (grudge, jealousy), "
-               "being vague about where he was -8, ignoring her or slow answers -6, insult -15 (grudge), defending the other girl -10",
+        rubric="she acts unimpressed by compliments but they still count; ANY girl's name is suspicious: -12..-20; "
+               "being vague about where he was -8",
         signature="Include one freaky, unhinged-girlfriend detail in THIS reply, said like it's normal "
                   "(counting minutes, his hoodie, a spreadsheet, standing outside, a mirror speech). "
                   "Even when angry, be weird-angry, not just mean.",
@@ -84,6 +82,15 @@ Keep it funny, not scary: no real threats, no jokes about death, breathing or hu
         hangup="[angry_wow] We're done. [whisper 0.8] I'm blocking you. [tired] Bye.",
         unlock="[whisper_wow] Babe. [flirtatious 0.7] I already picked our wedding song. [laugh_wow 1.5] Don't be scared."),
 }
+SEVERITY = """Score it like a real girlfriend would feel it, scaled by how serious it is:
+- catastrophic: he went on a date with, kissed, slept with or has a crush on another girl, says he doesn't
+  love her, wants to break up, or laughs about cheating: -35 to -50 (grudge)
+- serious: hung out alone with another girl, flirting, lying or hiding something, defending the other girl,
+  calling her crazy or jealous, an insult: -15 to -25 (grudge)
+- minor: vague, boring, dismissive, ignoring her question: -3 to -8
+- small talk: -2 to +2
+- sweet: compliment, 'I miss you', asking about her, making plans: +5 to +12
+- big: a sincere, specific apology after a fight, a real romantic gesture, choosing her over the other girl: +12 to +20"""
 COMMON = """You are his girlfriend, on a phone call. Talk like a real girlfriend, about the two of you: what he did
 today, who he was with, plans together, how he makes you feel. Ask him questions. Keep it personal; no
 stand-up comedy bits, no random trivia, no roasting strangers or third things. ONE or TWO short
@@ -122,6 +129,9 @@ class VoiceAgent(Session):
         self.grudges: list[str] = []
         self.ended = self.unlocked = self.pending_unlock = False
         self.turn_lock = asyncio.Lock()
+        self.betrayed = False  # he did something catastrophic this call: trust comes back at half speed
+        self.last_chance_used = False  # the first time her mood hits 0 she gives him one more chance
+        self.last_delta = 0
         self.last_heard = time.monotonic()
         self.mood_why = random.choice(MOOD_REASONS_GOOD if self.mood >= 50 else MOOD_REASONS_BAD)
         self.llm = llm.client()
@@ -234,12 +244,19 @@ class VoiceAgent(Session):
                               "why": self.mood_why, "delta": delta})
 
     async def move_mood(self, delta: int, why: str | None = None) -> None:
+        before = self.mood
         self.mood = max(0, min(100, self.mood + delta))
         if why:
             self.mood_why = llm.clean(why)[:80]
         await self.send_mood(delta)
         if self.mood == 0 and not self.ended:
-            await self.hang_up()
+            if before > 15 or not self.last_chance_used:  # first time at the bottom: one last chance
+                self.last_chance_used = True
+                self.mood = 5
+                self.mood_why = (self.mood_why + " (last chance)")[:80]
+                await self.send_mood(0)
+            else:
+                await self.hang_up()
         elif self.mood >= UNLOCK_AT and not self.unlocked:
             self.unlocked = True
             self.pending_unlock = True  # reply() says the unlock line after its own sentences
@@ -259,9 +276,12 @@ class VoiceAgent(Session):
         prompt = (f"{self.p['persona']}\n\nHer mood right now is {self.mood}/100 "
                   f"({self.mood_label()}, because: {self.mood_why}). Recent call:\n"
                   + "\n".join(f"{m['role']}: {m['content']}" for m in recent)
-                  + f"\n\nThe user just said: {said!r}\nRate how that changes HER mood. Guide: "
-                  f"{self.p['rubric']}. Small talk -3..3. Reply with JSON only: "
-                  '{"delta": int -20..20, "why": "short reason in her words, max 8 words, no swearing", '
+                  + f"\n\nThe user just said: {said!r}\nRate how that changes HER mood.\n{SEVERITY}\n"
+                  f"For her specifically: {self.p['rubric']}.\n"
+                  + ("He already betrayed her this call, so she doesn't trust him: sweet words barely work.\n"
+                     if self.betrayed else "")
+                  + "Reply with JSON only: "
+                  '{"delta": int -50..20, "why": "short reason in her words, max 8 words, no swearing", '
                   '"grudge": "what hurt her, max 8 words, or null"}')
         try:
             r = await self.llm.chat.completions.create(
@@ -270,7 +290,13 @@ class VoiceAgent(Session):
             out = json.loads(r.choices[0].message.content)
             if out.get("grudge"):
                 self.grudges = (self.grudges + [str(out["grudge"])[:80]])[-3:]
-            await self.move_mood(max(-14, min(18, int(out.get("delta", 0)))), str(out.get("why") or ""))
+            delta = max(-50, min(20, int(out.get("delta", 0))))
+            if delta > 0 and self.betrayed:
+                delta = max(1, delta // 2)  # trust is broken: it comes back slowly
+            if delta <= -30:
+                self.betrayed = True
+            self.last_delta = delta
+            await self.move_mood(delta, str(out.get("why") or ""))
         except Exception as e:
             await self.send_json({"type": "error", "message": f"mood update failed: {e}"})
 
@@ -302,8 +328,7 @@ class VoiceAgent(Session):
     async def reply(self) -> None:
         """LLM -> one sentence at a time -> the speaker (which does the TTS and the timing)."""
         started, said, words = time.monotonic(), [], 0
-        if self.mood_task and not self.mood_task.done():
-            await asyncio.shield(self.mood_task)  # she answers in the mood your words just put her in
+        # The mood update runs in parallel (it would add ~1 s here); she reacts to his words directly.
         if self.ended:
             return
         how, dials = self.band()
@@ -311,7 +336,13 @@ class VoiceAgent(Session):
         messages = self.history + [{"role": "system", "content":
             f"Your mood right now: {self.mood}/100, {self.mood_label()} (because: {self.mood_why}). "
             f"At this mood you are: {how}. Favor these emotion tags: {dials}. Your grudges: {grudges}. "
-            "If the last user turn is (silence...), you speak first and poke them about it. "
+            "That mood is from BEFORE his last message: react to what he just said at full force. If he just "
+            "confessed something like a date, a crush or another girl, it's a huge deal: you're devastated or "
+            "furious, you press him for answers and don't let it go, and you say more (3 to 5 sentences). "
+            + ("He already betrayed you this call: you don't trust him and keep bringing it up. " if self.betrayed else "")
+            + ("You're at your limit: make it clear this is his LAST chance before you hang up. "
+               if self.mood <= 10 else "")
+            + "If the last user turn is (silence...), you speak first and poke them about it. "
             + self.p["signature"]}]
         await self.send_json({"type": "thinking", "agent": self.name})
         try:
@@ -319,7 +350,8 @@ class VoiceAgent(Session):
                 if not said:
                     await self.send_json({"type": "llm_first", "ms": round((time.monotonic() - started) * 1000)})
                 words += len(text.split())
-                if len(said) >= MAX_SENTENCES or (said and words > MAX_WORDS):
+                upset = self.mood < 35 or self.last_delta <= -15 or self.betrayed
+                if len(said) >= (5 if upset else MAX_SENTENCES) or (said and words > (75 if upset else MAX_WORDS)):
                     break  # the LLM ignores "be short" sometimes; a voice call can't wait
                 said.append(llm.tagged(text, dials))
                 await self.speaker.say(self.name, self.voice, text, {**self.base, **dials})
