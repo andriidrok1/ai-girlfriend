@@ -294,6 +294,10 @@ class VoiceAgent(Session):
         elif kind == "end":
             await self.interrupt()  # normally nothing to stop, but two replies must never overlap
             await self.you_said(text)
+        elif kind == "noise":  # that "start" was a cough or a click: if it dropped her reply, write it again
+            if (self.history[-1]["role"] == "user" and not self.speaker.busy
+                    and not (self.reply_task and not self.reply_task.done())):
+                self.reply_task = asyncio.create_task(self.reply())
         elif kind == "error":
             if isinstance(self.ears, BackupEars):
                 await self.send_json({"type": "error", "message": text})

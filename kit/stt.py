@@ -36,6 +36,7 @@ class Ears:
         self._audio: asyncio.Queue[bytes | None] = asyncio.Queue(maxsize=200)
         self._pending = bytearray()
         self._task: asyncio.Task | None = None
+        self._closing = False
 
     def start(self) -> None:
         self._task = asyncio.create_task(self._run())
@@ -51,6 +52,7 @@ class Ears:
     async def close(self) -> None:
         if self._task is None:
             return
+        self._closing = True
         if self._audio.full():
             self._audio.get_nowait()
         self._audio.put_nowait(None)
@@ -71,6 +73,8 @@ class Ears:
                                 self._handle(json.loads(msg.data))
                     finally:
                         sender.cancel()
+            if not self._closing:  # Flux hung up on us (an error frame, a timeout): don't go deaf silently
+                raise RuntimeError(f"Flux closed the connection ({ws.close_code})")
         except Exception as e:
             log.warning(f"Flux STT stopped: {e}")
             self._on_event("error", f"Speech recognition stopped: {e}")
@@ -89,5 +93,5 @@ class Ears:
                 self._on_event("start", text)
             case "Update" if text:
                 self._on_event("partial", text)
-            case "EndOfTurn" if text:  # an empty turn was just noise
-                self._on_event("end", text)
+            case "EndOfTurn":  # an empty turn was just noise
+                self._on_event("end" if text else "noise", text)

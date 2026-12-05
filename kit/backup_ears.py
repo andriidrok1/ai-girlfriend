@@ -104,6 +104,7 @@ class BackupEars:
             log.warning(f"Whisper off ({e}); transcribing with {llm.model()}")
             self._whisper = None
         self._checked_at = -1.0  # the silence length we last checked at
+        self._preroll = 0
         self._utterance = 0  # bumps every time you start talking; stale partials are dropped
         self._in_flight = 0  # partial transcriptions running right now (at most 3)
         self._seq = 0  # each partial gets a number; only a newer one may replace the caption
@@ -132,6 +133,7 @@ class BackupEars:
             self._loud = self._loud + STEP if p > SPEECH_P else 0.0
             if self._loud >= 2 * STEP:  # two speech windows in a row
                 self._talking, self._quiet, self._since_partial = True, 0.0, 0.0
+                self._preroll = len(self._buf) - 2 * FRAME  # the ~1 s kept from before you started
                 self._utterance += 1
                 self._on_event("start", "")
             return
@@ -169,13 +171,18 @@ class BackupEars:
 
     def _end_turn(self) -> None:
         clip, self._buf = bytes(self._buf), bytearray()
-        quiet, seconds = self._quiet, len(clip) / (RATE * 2)
+        quiet, seconds = self._quiet, (len(clip) - self._preroll) / (RATE * 2)  # only since you started
         self._talking, self._loud = False, 0.0
         self._utterance += 1  # any partial still in flight is now stale
         self._vad.reset()  # leftover state slows the next onset
         if seconds - quiet >= MIN_SPEECH_S:
             keep = len(clip) - max(0, int((quiet - 0.3) * RATE)) * 2  # drop the long silence, keep 0.3 s of it
             self._spawn(self._transcribe(clip[:keep]))
+        elif self._carry:  # he only coughed after a pause: what he said before is the whole turn
+            text, self._carry = self._carry, ""
+            self._on_event("end", text)
+        else:
+            self._on_event("noise", "")
 
     def _spawn(self, coro) -> None:
         task = asyncio.create_task(coro)
@@ -229,6 +236,9 @@ class BackupEars:
             return
         log.info(f"backup STT heard: {text!r}")
         if not (text and any(ch.isalnum() for ch in text)):
+            if not self._talking:  # a cough or a click: say so, the agent may have dropped a reply for it
+                text, self._carry = self._carry, ""
+                self._on_event("end" if text else "noise", text)
             return
         if self._talking:  # he kept going after the pause: hold this part and glue it to the rest
             self._carry = (self._carry + " " + text).strip()
