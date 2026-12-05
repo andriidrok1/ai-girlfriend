@@ -45,11 +45,34 @@ WEAK = re.compile(
     re.IGNORECASE)
 
 
+# The demo is for judges and social media: swearing is softened, slurs are cut.
+_SOFT = [(r"f+u+c+k+(?:ing|in'?|ed|er|s)?", "freaking"), (r"mother\s*fucker", "jerk"), (r"god\s*damn(?:ed|it)?", "gosh darn"),
+         (r"shit(?:ty)?", "crap"), (r"bitch(?:es|y)?", "girl"), (r"bastard", "jerk"), (r"asshole", "jerk"),
+         (r"dick(?:head)?", "jerk"), (r"damn", "darn"), (r"hell", "heck"), (r"whore|slut", "girl"), (r"cunt", "jerk")]
+_SOFT = [(re.compile(rf"(?<![a-z])(?:{p})(?![a-z])", re.IGNORECASE), r) for p, r in _SOFT]
+
+
+def clean(text: str) -> str:
+    for pattern, soft in _SOFT:
+        text = pattern.sub(soft, text)
+    return text
+
+
+def _star(m: re.Match) -> str:
+    inner = (m.group(1) or m.group(2) or "").strip()
+    if len(inner.split()) <= 2 and not ACTION.match(inner) and not narration(inner):
+        return inner  # emphasis, like *Kennedy* or *really*: keep the word
+    return " "
+
+
 def narration(text: str) -> bool:
     return bool(STRONG.search(text)) or len(WEAK.findall(text)) >= 2
 
 
-SENTENCE_END = re.compile(r"(?<!\bMr)(?<!\bMrs)(?<!\bMs)(?<!\bDr)(?<!\bSt)[.!?…]+[\"')\]]*\s+")
+# A sentence ends at ! ? or a single period (not "..." or "…", which are a pause inside a thought,
+# and not "Mr." / "Dr.").
+SENTENCE_END = re.compile(r"(?:[!?]+|(?<![.\s])(?<!\bMr)(?<!\bMrs)(?<!\bMs)(?<!\bDr)(?<!\bSt)\.(?![.]))[\"')\]]*\s+")
+MIN_CHARS = 14  # a shorter piece ("Wait!", "Oh.") joins the next one instead of being its own TTS call
 
 
 LLM_KEYS = ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY")
@@ -94,9 +117,13 @@ class Tagger:
 
     def feed(self, text: str) -> list[tuple[str, dict[str, float]]]:
         self.buffer += text
-        out = []
-        while match := SENTENCE_END.search(self.buffer):
-            chunk, self.buffer = self.buffer[:match.end()], self.buffer[match.end():]
+        out, pos = [], 0
+        while match := SENTENCE_END.search(self.buffer, pos):
+            chunk = self.buffer[:match.end()]
+            if len(TAG.sub("", chunk).strip()) < MIN_CHARS:
+                pos = match.end()  # too short to say on its own: keep reading
+                continue
+            self.buffer, pos = self.buffer[match.end():], 0
             out += self._finish(chunk)
         return out
 
@@ -110,11 +137,12 @@ class Tagger:
             name, gain = tags[0]
             self.dials = {name: max(0.3, min(1.5, float(gain))) if gain else DEFAULT_GAIN}
         text = re.sub(r"\[[^\]]*\]?|\([^)]*\)?", " ", TAG.sub(" ", chunk))  # stage directions like [eye-roll] or (sigh) are never spoken
-        text = re.sub(r"\*[^*]*\*?|_[^_]+_", " ", text)  # *tilts head* or _sighs_: actions, never spoken
+        text = re.sub(r"\*([^*]*)\*?|_([^_]+)_", _star, text)  # *tilts head* is an action; *Kennedy* is emphasis
         text = " ".join(text.split())
         text = ACTION.sub("", text) if ACTION.match(text) and len(ACTION.match(text).group(0).split()) <= 4 else text
         if narration(text):
             text = ""  # a described action, not something she'd say on a call
+        text = clean(text)
         return [(text, dict(self.dials))] if any(ch.isalnum() for ch in text) else []
 
 

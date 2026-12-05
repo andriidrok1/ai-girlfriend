@@ -53,7 +53,7 @@ reassurance is enough for you to melt. When he's rude you get hurt and quiet, ne
         hangup="[sad 0.8] I can't do this right now. [whisper] Bye, babe.",
         unlock="[whisper 0.8] Hey babe? [affectionate] I think I'm falling in love with you."),
     "toxic": dict(
-        name="Freaky Nicky", voice="flux-brooke-en", base={}, start=(30, 45), baseline=40, silence=-6,
+        name="Freaky Nicky", voice="flux-brooke-en", base={}, start=(42, 52), baseline=45, silence=-6,
         persona="""You are Nicky, 20, the user's toxic, clingy, dramatically jealous girlfriend, and a bit freaky
 (unhinged in a funny way). You two have been dating for three months and you're on a phone call.
 You call him "babe" when you're happy and by his full "excuse me?" tone when you're not. You want
@@ -72,7 +72,7 @@ Keep it funny, not scary: no real threats, no jokes about death, breathing or hu
             (60, "clingy and giggly, teases him, still slips in a jealous question", "playful_animated, flirtatious 0.4, laugh_wow"),
             (40, "suspicious and weird: interrogates where he was, confesses a freaky habit", "skeptical, curious, whisper"),
             (20, "jealous and dramatic, guilt-trips him, brings up old grudges", "frustrated, sarcastic, angry 0.5"),
-            (0, "ice cold, 'we're done', threatens to block him", "angry, whisper, tired"),
+            (0, "ice cold and weird-calm, says this is his LAST chance (but doesn't hang up herself)", "angry, whisper, tired"),
         ],
         rubric="compliment or 'I love you' +8..12 (she acts unimpressed), apology +10, reassuring her about other girls +12, "
                "making plans with her +10, makes her laugh +10, mentions another girl -12..-20 (grudge, jealousy), "
@@ -95,7 +95,8 @@ GOOD: "Oh... that kind of hurts, babe." (no asterisks, no parentheses): the emot
 Change the emotion tag between sentences when the feeling shifts. You have your OWN mood, which the
 system tells you before every reply with how to behave at that mood. A bad mood does not reset just
 because he asks; he has to earn it. Bring up your grudges (other girls, things that hurt) when it fits.
-Never quote your mood reason word for word."""
+Never quote your mood reason word for word. No swearing, cursing or name-calling like "coward" or
+"idiot", ever: you're dramatic, not vulgar (say "freaking" at most)."""
 BARGE_IN = False  # True: talk over the agent to stop it. Use headphones, or it hears itself and stops.
 
 # -------------------------------------------------------------------------------------------------
@@ -110,7 +111,7 @@ UNLOCK_AT = 95  # her secret line + confetti, once per call
 SILENCE_S = 20  # you say nothing this long: her mood dips and she pokes you
 DECAY_S = 10  # every this many seconds her mood drifts 1 point back to her baseline
 
-ECHO_TAIL = 0.6  # without barge-in, the mic stays muted this long after the agent's voice stops (echo dies down)
+ECHO_TAIL = 0.35  # without barge-in, the mic stays muted this long after the agent's voice stops (echo dies down)
 
 
 class VoiceAgent(Session):
@@ -186,7 +187,7 @@ class VoiceAgent(Session):
             if isinstance(self.ears, BackupEars):
                 await self.send_json({"type": "error", "message": text})
             else:  # Deepgram Flux is out (bad key, outage): transcribe with the LLM instead
-                self.ears = BackupEars(self.heard)
+                self.ears = BackupEars(self.heard, context=self.last_line)
                 self.ears.start()
                 await self.send_json({"type": "stt_backup", "message": text})
 
@@ -218,6 +219,10 @@ class VoiceAgent(Session):
 
     # -- her mood ----------------------------------------------------------------------------------
 
+    def last_line(self) -> str:
+        """What she said last: helps the backup STT guess names and words."""
+        return next((m["content"] for m in reversed(self.history) if m["role"] == "assistant"), "")
+
     def mood_label(self) -> str:
         return next(label for floor, label in MOOD_LABELS if self.mood >= floor)
 
@@ -231,7 +236,7 @@ class VoiceAgent(Session):
     async def move_mood(self, delta: int, why: str | None = None) -> None:
         self.mood = max(0, min(100, self.mood + delta))
         if why:
-            self.mood_why = why[:80]
+            self.mood_why = llm.clean(why)[:80]
         await self.send_mood(delta)
         if self.mood == 0 and not self.ended:
             await self.hang_up()
@@ -256,7 +261,7 @@ class VoiceAgent(Session):
                   + "\n".join(f"{m['role']}: {m['content']}" for m in recent)
                   + f"\n\nThe user just said: {said!r}\nRate how that changes HER mood. Guide: "
                   f"{self.p['rubric']}. Small talk -3..3. Reply with JSON only: "
-                  '{"delta": int -20..20, "why": "short reason in her words, max 8 words", '
+                  '{"delta": int -20..20, "why": "short reason in her words, max 8 words, no swearing", '
                   '"grudge": "what hurt her, max 8 words, or null"}')
         try:
             r = await self.llm.chat.completions.create(
@@ -265,7 +270,7 @@ class VoiceAgent(Session):
             out = json.loads(r.choices[0].message.content)
             if out.get("grudge"):
                 self.grudges = (self.grudges + [str(out["grudge"])[:80]])[-3:]
-            await self.move_mood(max(-20, min(20, int(out.get("delta", 0)))), str(out.get("why") or ""))
+            await self.move_mood(max(-14, min(18, int(out.get("delta", 0)))), str(out.get("why") or ""))
         except Exception as e:
             await self.send_json({"type": "error", "message": f"mood update failed: {e}"})
 

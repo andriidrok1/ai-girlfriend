@@ -26,7 +26,7 @@ FRAME = 1024  # 512 samples = 32 ms of PCM16, the window Silero VAD takes at 16 
 STEP = 0.032
 SPEECH_P = 0.5  # Silero says "speech" above this...
 QUIET_P = 0.35  # ...and "not speech" below this (the gap avoids flicker)
-SILENCE_S = 0.7  # this much non-speech ends your turn
+SILENCE_S = 1.0  # this much non-speech ends your turn
 MIN_SPEECH_S = 0.35  # shorter blips (a cough, a click) are ignored
 MAX_S = 15.0
 PARTIAL_EVERY_S = 0.6  # while you talk, re-transcribe what you've said so far this often (live captions)
@@ -69,8 +69,9 @@ class SileroVad:
 
 
 class BackupEars:
-    def __init__(self, on_event: Callable[[str, str], None]):
+    def __init__(self, on_event: Callable[[str, str], None], context: Callable[[], str] | None = None):
         self._on_event = on_event
+        self._context = context or (lambda: "")
         self._client = llm.client()
         self._buf = bytearray()
         self._pending = bytearray()
@@ -105,7 +106,7 @@ class BackupEars:
             self._peak = 0.0
         if not self._talking:
             self._buf.extend(frame)
-            del self._buf[: max(0, len(self._buf) - FRAME * 10)]  # keep ~320 ms before you start
+            del self._buf[: max(0, len(self._buf) - FRAME * 16)]  # keep ~500 ms before you start
             self._loud = self._loud + STEP if p > SPEECH_P else 0.0
             if self._loud >= 2 * STEP:  # two speech windows in a row
                 self._talking, self._quiet, self._since_partial = True, 0.0, 0.0
@@ -143,8 +144,10 @@ class BackupEars:
         try:
             r = await self._client.chat.completions.create(model=stt_model(final=partial is None), temperature=0, messages=[{
                 "role": "user", "content": [
-                    {"type": "text", "text": "Transcribe this English speech exactly. Reply with only the words "
-                                             "spoken. If there is no clear speech, reply with nothing."},
+                    {"type": "text", "text": "A guy is on a phone call with his girlfriend. She just said: "
+                                             f"{llm.TAG.sub('', self._context())[:300]!r}. Transcribe HIS English speech "
+                                             "in this clip exactly (names too). Reply with only the words spoken, no "
+                                             "fillers like 'uh'. If there is no clear speech, reply with nothing."},
                     {"type": "input_audio", "input_audio": {"data": base64.b64encode(out.getvalue()).decode(),
                                                             "format": "wav"}},
                 ]}])
