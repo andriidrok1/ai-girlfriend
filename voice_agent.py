@@ -316,10 +316,11 @@ class VoiceAgent(Session):
     async def you_said(self, text: str) -> None:
         async with self.turn_lock:  # two quick turns never make two overlapping replies
             await self.send_json({"type": "user_end", "text": text})
-            last = self.history[-1]
+            last, counted = self.history[-1], None
             if last["role"] == "user" and last["content"].startswith("(silence"):
                 last["content"] = text  # she never got to poke you: your words replace the silence
             elif last["role"] == "user":  # it never answered your last words: one turn, not two
+                counted = last["content"]  # its mood is already counted: only the new words move it
                 last["content"] += " " + text
             else:
                 self.history.append({"role": "user", "content": text})
@@ -329,7 +330,7 @@ class VoiceAgent(Session):
                 return
             if self.reply_task and not self.reply_task.done():
                 self.reply_task.cancel()
-            self.mood_task = asyncio.create_task(self.update_mood(text))
+            self.mood_task = asyncio.create_task(self.update_mood(text, counted))
             self.reply_task = asyncio.create_task(self.reply())
             self.turns += 1
             if self.turns % 4 == 0:
@@ -378,9 +379,12 @@ class VoiceAgent(Session):
         await played  # the overlay shows once she's actually said it
         await self.send_json({"type": "hangup", "name": self.name})
 
-    async def update_mood(self, said: str) -> None:
-        """A small side call: how did what you just said land on her? Moves her mood up or down."""
+    async def update_mood(self, said: str, counted: str | None = None) -> None:
+        """A small side call: how did what you just said land on her? Moves her mood up or down.
+        `counted`: his earlier words in this same turn, already rated (he paused, then went on)."""
         recent = [m for m in self.history[1:] if m["role"] != "system"][-6:]
+        if counted is not None and recent and recent[-1]["role"] == "user":
+            recent[-1] = {"role": "user", "content": counted}  # else the merged turn gets punished twice
         prompt = (f"{self.p['persona']}\n\nHer mood right now is {self.mood}/100 "
                   f"({self.mood_label()}). Recent call:\n"
                   + "\n".join(f"{m['role']}: {m['content']}" for m in recent)
