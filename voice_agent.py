@@ -216,6 +216,7 @@ class VoiceAgent(Session):
         self.key = self.websocket.query_params.get("p", "kind") if self.websocket.query_params.get("p") in PERSONAS else "kind"
         if self.websocket.query_params.get("fresh"):
             memory.forget(self.key)
+        self.memory_epoch = memory.epoch(self.key)  # a later "forget" stops this call from saving
         self.memory = memory.load(self.key)
         self.mood = random.randint(*p["start"])  # she shows up in whatever mood she's in
         if "last_mood" in self.memory:  # a bad ending last time carries over (half of it)
@@ -579,7 +580,8 @@ class VoiceAgent(Session):
         if self.turns == 0:
             return
         try:
-            self.memory = await memory.update(self.llm, llm.model(), self.key, self.memory, self.history, self.mood)
+            self.memory = await memory.update(self.llm, llm.model(), self.key, self.memory, self.history, self.mood,
+                                              self.memory_epoch)
         except Exception as e:
             log.warning(f"memory not saved: {e}")
 
@@ -593,19 +595,19 @@ class VoiceAgent(Session):
         return done
 
     async def close(self) -> None:
+        self.ended = True  # stop first: a reply or a poke must not keep using the LLM and TTS while we save
+        tasks = [t for t in (getattr(self, n, None) for n in ("clock_task", "mood_task", "reply_task")) if t]
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.wait(tasks, timeout=1)  # a cut reply lands in the history first
+        if hasattr(self, "ears"):
+            await self.ears.close()
         if getattr(self, "turns", 0):
             try:
                 await asyncio.wait_for(self.save_memory(), timeout=10)  # remember this call next time
             except Exception:
                 pass
-        if getattr(self, "clock_task", None):
-            self.clock_task.cancel()
-        if getattr(self, "mood_task", None):
-            self.mood_task.cancel()
-        if getattr(self, "reply_task", None):
-            self.reply_task.cancel()
-        if hasattr(self, "ears"):
-            await self.ears.close()
 
 
 if __name__ == "__main__":

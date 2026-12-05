@@ -91,7 +91,10 @@ def serve(session_class: type[Session], page: str, port: int) -> None:
     async def websocket_route(websocket):
         await websocket.accept()
         if (old := state["session"]) is not None:
-            await old.websocket.close(*REPLACED)
+            try:
+                await old.websocket.close(*REPLACED)
+            except Exception:
+                pass  # that tab already left (it can still be saving its memory)
         session = state["session"] = session_class(websocket, state["tts"])
         try:
             await session.start()

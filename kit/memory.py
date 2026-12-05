@@ -6,11 +6,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent / "memory"
+_locks: dict[str, asyncio.Lock] = {}  # one save per girl at a time, each on top of the last
+_epochs: dict[str, int] = {}  # bumps on forget(): a call that started before it doesn't write back
 
 
 def _path(key: str) -> Path:
@@ -25,7 +28,12 @@ def load(key: str) -> dict:
 
 
 def forget(key: str) -> None:
+    _epochs[key] = _epochs.get(key, 0) + 1
     _path(key).unlink(missing_ok=True)
+
+
+def epoch(key: str) -> int:
+    return _epochs.get(key, 0)
 
 
 def describe(mem: dict) -> str:
@@ -39,8 +47,23 @@ def describe(mem: dict) -> str:
     return "\n".join(parts)
 
 
-async def update(client, model: str, key: str, mem: dict, history: list[dict], mood: int) -> dict:
-    """Merge this call into the memory with one small LLM call, and save it."""
+async def update(client, model: str, key: str, mem: dict, history: list[dict], mood: int,
+                 since: int | None = None) -> dict:
+    """Merge this call into the memory with one small LLM call, and save it. `since`: the epoch() the call
+    started at; if she was told to forget after that, nothing is saved."""
+    async with _locks.setdefault(key, asyncio.Lock()):
+        if since is not None and since != epoch(key):
+            return mem
+        mem = load(key) or mem  # another call (an old tab still closing) may have saved since we loaded
+        new = await _merge(client, model, mem, history, mood)
+        if since is not None and since != epoch(key):  # forgotten while the LLM was merging
+            return mem
+        ROOT.mkdir(exist_ok=True)
+        _path(key).write_text(json.dumps(new, indent=1))
+        return new
+
+
+async def _merge(client, model: str, mem: dict, history: list[dict], mood: int) -> dict:
     call = "\n".join(f"{m['role']}: {m['content']}" for m in history if m["role"] in ("user", "assistant"))[-4000:]
     prompt = ("You keep a girlfriend's memory of her phone calls with her boyfriend. Old memory (JSON):\n"
               f"{json.dumps(mem)}\n\nThe call that just happened:\n{call}\n\n"
@@ -53,8 +76,8 @@ async def update(client, model: str, key: str, mem: dict, history: list[dict], m
                                              **extra(model),
                                              messages=[{"role": "user", "content": prompt}])
     out = json.loads(r.choices[0].message.content)
-    new = {k: [str(x)[:120] for x in out.get(k, [])][:n] for k, n in (("facts", 8), ("grudges", 3), ("plans", 3))}
+    lists = {k: out.get(k) or [] for k in ("facts", "grudges", "plans")}  # null or one string instead of a list
+    new = {k: [str(x)[:120] for x in ([v] if isinstance(v, str) else v)][:n]
+           for (k, v), n in zip(lists.items(), (8, 3, 3))}
     new.update(last_mood=int(mood), last_note=str(out.get("last_note", ""))[:80], updated=int(time.time()))
-    ROOT.mkdir(exist_ok=True)
-    _path(key).write_text(json.dumps(new, indent=1))
     return new
