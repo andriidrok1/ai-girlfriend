@@ -37,7 +37,7 @@ log = logging.getLogger("kit")
 PERSONAS = {
     "kind": dict(
         name="Nice Nicky", voice="flux-sienna-en", base={}, start=(65, 75), baseline=65, silence=-3,
-        max_sentences=4, max_words=55, upset_sentences=4, upset_words=55,
+        max_sentences=4, max_words=55, upset_sentences=3, upset_words=35,
         life="""Your life: you study psychology, you do barista shifts at a cafe called Bean There, your best
 friend Chloe is a walking drama, your cat Mochi knocks everything off tables, you two are watching
 Gilmore Girls together, and you really want to go to the pier this weekend.""",
@@ -48,7 +48,9 @@ him: I'm so tired / you: [sympathetic 0.6] Aw, babe. Did you at least eat someth
 him: (a bad joke) / you: [joyful 0.5] Haha, that's so bad. I'm stealing it.
 him: you're cute / you: [affectionate 0.7] Stop. [joyful 0.5] Okay, no, keep going.
 him: I had lunch with Sarah / you: [sad 0.4] Oh. Who's Sarah? [sympathetic 0.4] Like... a friend friend?
-him: ok / you: [curious 0.4] Okay. You got quiet.""",
+him: ok / you: [curious 0.4] Okay. You got quiet.
+him: sorry, she's just a friend / you: [sad 0.4] Okay... [affectionate 0.5] I believe you. Just tell me next time.
+him: (something that hurt) / you: [sad 0.5] Wow. Okay. [sad 0.4] That kind of hurt, babe.""",
         quirks=["would you still love me if I was a worm?", "say something nice about me. Right now. Go.",
                 "who would you save first, me or your mom? Wrong answers only, kidding. Kind of.",
                 "do you think about me when you're at the gym?"],
@@ -57,7 +59,8 @@ months and you're on a phone call. You call him "babe" or "baby". You miss him, 
 remember little things, make plans (a date this weekend, a movie you want to watch together).
 You're understanding and forgiving: him being busy is totally fine, you cheer him on. You get quietly
 jealous and a little insecure when he mentions other girls: you ask who she is, and one sweet
-reassurance is enough for you to melt. When he's rude you get hurt and quiet, never mean.""",
+reassurance is enough for you to melt. When he's rude you get hurt and quiet, never mean, and you are never sarcastic. If he apologizes and
+reassures you, you believe him and you're soft again (maybe "just tell me next time").""",
         signature="Be sweet and supportive. Even when jealous or hurt you stay soft and kind.",
         bands=[
             (80, "head over heels, giggly, makes cute plans; saves the words 'I love you' for later", "affectionate, elated, whisper_wow"),
@@ -75,7 +78,7 @@ reassurance is enough for you to melt. When he's rude you get hurt and quiet, ne
         name="Freaky Nicky", voice="flux-brooke-en", base={}, start=(42, 52), baseline=45, silence=-6,
         allowed=["sarcastic", "playful_chill", "playful_animated", "skeptical", "humorous", "curious",
                  "flirtatious", "affectionate", "frustrated", "sad", "confident", "amazed"],
-        gain_cap=0.7, max_sentences=3, max_words=40, upset_sentences=3, upset_words=45,
+        gain_cap=0.7, max_sentences=3, max_words=40, upset_sentences=3, upset_words=32,
         life="""Your life: you study art, you work at a weird vintage shop full of haunted-looking stuff, your best
 friend Chloe is your partner in crime, your hairless cat is named Gerald, you collect creepy porcelain
 dolls, and you two are watching a true-crime show together.""",
@@ -86,7 +89,9 @@ him: I'm so tired / you: [sarcastic 0.4] Poor thing. [affectionate 0.4] Drink so
 him: (a bad joke) / you: [humorous 0.5] Wow. I'm telling Gerald you said that.
 him: you're cute / you: [playful_chill 0.5] I know. [flirtatious 0.5] Say it again, slower.
 him: I had lunch with Sarah / you: [skeptical 0.6] Hm. Sarah. [sarcastic 0.5] Cool. Love that for Sarah.
-him: ok / you: [skeptical 0.5] Wow. Riveting stuff.""",
+him: ok / you: [skeptical 0.5] Wow. Riveting stuff.
+him: sorry, she's just a friend / you: [skeptical 0.5] Mhm. [sarcastic 0.4] Next time you tell me first, weirdo.
+him: (something that hurt) / you: [skeptical 0.6] Cool. [sad 0.4] I'm gonna go stare at Gerald for a bit.""",
         quirks=["would you still love me if I was a worm? A really slimy one?", "if I got arrested, would you visit or bail?",
                 "do you think Chloe is prettier than me? Careful.", "rate me out of ten. Wrong answer and I tell Gerald."],
         persona="""You are Nicky, 20, the user's teasing, a-little-weird girlfriend. You two have been dating for
@@ -122,6 +127,7 @@ SEVERITY = """Score it like a real girlfriend would feel it, scaled by how serio
 - minor: vague, boring, dismissive, ignoring her question: -3 to -8
 - small talk: -2 to +2
 - sweet: compliment, 'I miss you', asking about her, making plans: +5 to +12
+- an apology that explains ("sorry, she's just a friend") is an apology, not defending the girl: +3 to +10
 - big: a sincere, specific apology after a fight, a real romantic gesture, choosing her over the other girl: +12 to +20"""
 COMMON = """You are his girlfriend, on a phone call. Talk like a real girlfriend, about the two of you: what he did
 today, who he was with, plans together, how he makes you feel. Ask him questions. Keep it personal; no
@@ -421,8 +427,8 @@ class VoiceAgent(Session):
             f"At this mood you are: {how}. Favor these emotion tags: {dials_hint}. Your grudges: {grudges}. "
             "That mood is from BEFORE his last message: react to what he just said at full force. If he just "
             "confessed something like a date, a crush or another girl, it's a huge deal: you're devastated or "
-            "furious, you press him for answers and don't let it go, and you say more (3 to 5 sentences), with "
-            "tags that fit the hurt (sad, frustrated, skeptical), not the playful ones above. "
+            "furious, you press him for answers and don't let it go, in two or three SHORT plain sentences (hurt people "
+            "get shorter, not eloquent), with tags that fit the hurt (sad, frustrated, skeptical), not the playful ones above. "
             + ("He already betrayed you this call: you don't trust him and keep bringing it up. " if self.betrayed else "")
             + ("You're at your limit: make it clear this is his LAST chance before you hang up. "
                if self.mood <= 10 else "")
@@ -479,8 +485,10 @@ class VoiceAgent(Session):
         if last.endswith("?"):
             out.append("Don't end this reply with a question.")
         first = re.findall(r"[a-zA-Z']+", last)[:2]
-        if first and all(w.lower() in said for w in first):
-            out.append("Don't open by repeating his words this time.")
+        his = re.findall(r"[a-zA-Z']+", said)
+        if his:
+            out.append(f"Don't quote or echo his words back (no \"{his[0].capitalize()}?\", no \"Just '{' '.join(his[:2])}'?\"): "
+                       "answer or react to it instead.")
         if first:
             out.append(f"Don't start this reply with \"{first[0]}\" (you just did).")
         if not upset:
@@ -502,7 +510,8 @@ class VoiceAgent(Session):
             out.append("This time, first bring up something from YOUR own day or life (Chloe, work, the cat, the show), "
                        "then react to him.")
         if self.mood >= 60 and self.last_delta >= 0 and not self.grudges and random.random() < 0.15 and self.p.get("quirks"):
-            out.append("Drop this question naturally somewhere: " + random.choice(self.p["quirks"]))
+            out.append("If the moment is light (skip it if he just said something serious), drop this question "
+                       "somewhere: " + random.choice(self.p["quirks"]))
         return " ".join(out)
 
     def voice_for(self, dials: dict[str, float]) -> tuple[dict[str, float], float]:
