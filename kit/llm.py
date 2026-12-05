@@ -48,7 +48,10 @@ WEAK = re.compile(
 # The demo is for judges and social media: swearing is softened, slurs are cut.
 _SOFT = [(r"f+u+c+k+(?:ing|in'?|ed|er|s)?", "freaking"), (r"mother\s*fucker", "jerk"), (r"god\s*damn(?:ed|it)?", "gosh darn"),
          (r"shit(?:ty)?", "crap"), (r"bitch(?:es|y)?", "girl"), (r"bastard", "jerk"), (r"asshole", "jerk"),
-         (r"dick(?:head)?", "jerk"), (r"damn", "darn"), (r"hell", "heck"), (r"whore|slut", "girl"), (r"cunt", "jerk")]
+         (r"dick(?:head)?", "jerk"), (r"damn", "darn"), (r"hell", "heck"), (r"whore|slut", "girl"), (r"cunt", "jerk"),
+         # not swearing, but too mean for her: name-calling gets softened too
+         (r"coward", "dork"), (r"stupid", "silly"), (r"pathetic", "sad"), (r"idiot(?:ic)?", "dummy"),
+         (r"moron(?:ic)?", "dummy"), (r"loser", "dork"), (r"(?:rather )?swallow (?:broken )?glass", "eat a lemon")]
 _SOFT = [(re.compile(rf"(?<![a-z])(?:{p})(?![a-z])", re.IGNORECASE), r) for p, r in _SOFT]
 
 

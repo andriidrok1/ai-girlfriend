@@ -249,7 +249,6 @@ const HANDLERS = {
             burst(girl() === 'kind' ? ['💧', '🥺'] : ['💢', '💨', '🙄'])
             $('#face').classList.add('shake'); setTimeout(() => $('#face').classList.remove('shake'), 400)
         }
-        if (value >= 95 && delta > 0 && window.confetti) confetti({ particleCount: 90, spread: 75, colors: ['#FF8FAB', '#FFB38A', '#C59BFF', '#B6FF5C', '#fff'] })
         $('#gm-why').textContent = why ? `“${why}”` : ''
         const d = $('#gm-delta')
         d.textContent = delta ? (delta > 0 ? `+${delta}` : `${delta}`) : ''

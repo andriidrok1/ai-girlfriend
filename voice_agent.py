@@ -32,6 +32,7 @@ from kit.stt import Ears
 PERSONAS = {
     "kind": dict(
         name="Nice Nicky", voice="flux-sienna-en", base={}, start=(65, 75), baseline=65, silence=-3,
+        upset_sentences=4, upset_words=55,
         persona="""You are Nicky, 20, the user's sweet, caring girlfriend. You two have been dating for three
 months and you're on a phone call. You call him "babe" or "baby". You miss him, ask about his day,
 remember little things, make plans (a date this weekend, a movie you want to watch together).
