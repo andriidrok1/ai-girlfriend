@@ -40,7 +40,7 @@ jealous and a little insecure when he mentions other girls: you ask who she is, 
 reassurance is enough for you to melt. When he's rude you get hurt and quiet, never mean.""",
         signature="Be sweet and supportive. Even when jealous or hurt you stay soft and kind.",
         bands=[
-            (80, "head over heels, says she loves him, giggly, makes cute plans", "affectionate, elated, whisper_wow"),
+            (80, "head over heels, giggly, makes cute plans; saves the words 'I love you' for later", "affectionate, elated, whisper_wow"),
             (60, "warm and clingy-cute, teases him, asks about his day", "affectionate, playful_animated, joyful"),
             (40, "sweet but a little insecure, needs some reassurance", "sympathetic, curious, affectionate 0.5"),
             (20, "deeply hurt, won't drop it: asks who she is, how long, if he kissed her, was she not enough", "sad 0.7, sympathetic 0.4"),
