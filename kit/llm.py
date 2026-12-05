@@ -23,6 +23,13 @@ from openai import AsyncOpenAI
 
 DEFAULT_GAIN = 0.8
 TAG = re.compile(r"\[\s*([a-zA-Z_]+)(?:\s*[=:\s]\s*([0-9]*\.?[0-9]+))?\s*\]")
+# Bare stage directions the LLM sometimes writes without any brackets: "Tilts head. Who is she?"
+ACTION = re.compile(
+    r"^(?:she\s+)?(?:tilts?|sighs?|giggles?|gasps?|pouts?|smiles?|smirks?|grins?|leans?|laughs?|blushes?|scoffs?|"
+    r"huffs?|gulps?|winks?|nods?|shrugs?|frowns?|squeals?|rolls?|bites?|twirls?|crosses?|narrows?|raises?|sniffs?|hums?)\b"
+    r"(?:\s+(?:her|my|his|the|a|an|in|softly|nervously|dramatically|slowly|head|eyes|eyebrows?|lips?|hair|arms|"
+    r"closer|up|back|out|loud|playfully)\b)*[.,!…]*\s*",
+    re.IGNORECASE)
 SENTENCE_END = re.compile(r"(?<!\bMr)(?<!\bMrs)(?<!\bMs)(?<!\bDr)(?<!\bSt)[.!?…]+[\"')\]]*\s+")
 
 
@@ -84,7 +91,9 @@ class Tagger:
             name, gain = tags[0]
             self.dials = {name: max(0.3, min(1.5, float(gain))) if gain else DEFAULT_GAIN}
         text = re.sub(r"\[[^\]]*\]?|\([^)]*\)?", " ", TAG.sub(" ", chunk))  # stage directions like [eye-roll] or (sigh) are never spoken
-        text = " ".join(text.replace("*", "").split())  # no markdown in speech
+        text = re.sub(r"\*[^*]*\*?|_[^_]+_", " ", text)  # *tilts head* or _sighs_: actions, never spoken
+        text = " ".join(text.split())
+        text = ACTION.sub("", text) if ACTION.match(text) and len(ACTION.match(text).group(0).split()) <= 4 else text
         return [(text, dict(self.dials))] if any(ch.isalnum() for ch in text) else []
 
 
