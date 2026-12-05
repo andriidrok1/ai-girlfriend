@@ -7,7 +7,7 @@ import { mood, NEUTRAL } from '../shared/look.js'
 import { $, icon, Pipeline, Ribbon, moodChip, dialChips, showStatus, toast } from '../shared/ui.js'
 
 const USER_COLOR = '#cfe3ff'
-const state = { live: false, typing: false, bargeIn: false, speaking: false, name: 'Agent', heardAt: 0, waitingFirstWord: false }
+const state = { live: false, typing: false, bargeIn: false, speaking: false, name: 'Agent', heardAt: 0, waitingFirstWord: false, browserMic: false, quietUntil: 0 }
 const talkHint = () => (state.bargeIn ? 'just talk · interrupt any time' : `just talk · let ${state.name} finish`)
 
 const orb = new Orb($('#orb'), () => (state.speaking ? audio.voiceLevel() : audio.micLevel()))
@@ -89,7 +89,40 @@ $('#call').onclick = async () => {
     if (typing) $('#kbd').click()
 }
 
+// -- fallback mic: Chrome's own speech recognition, used only when Deepgram STT is down -----------------
+let rec = null
+function browserMic() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition
+    if (!SR) return false
+    state.browserMic = true
+    rec = new SR()
+    rec.lang = 'en-US'
+    rec.continuous = true
+    rec.interimResults = true
+    rec.onresult = (e) => {
+        if (state.speaking || performance.now() < state.quietUntil) return // that's her voice from the speakers
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+            const text = e.results[i][0].transcript.trim()
+            if (!text) continue
+            if (e.results[i].isFinal) audio.send('text', { text })
+            else caption(text, 'user')
+        }
+    }
+    rec.onerror = (e) => {
+        if (e.error === 'not-allowed') toast('Allow the microphone for this page 🎙️')
+        else if (e.error === 'network') toast('Browser speech recognition needs internet (Google Chrome, not Chromium)')
+    }
+    rec.onend = () => { if (state.live && state.browserMic) { try { rec.start() } catch {} } } // Chrome stops it every so often
+    try { rec.start() } catch {}
+    $('#hint').textContent = `just talk · let ${state.name} finish`
+    toast('Listening with Chrome speech recognition 🎙️', 'info')
+    return true
+}
+
 function hangUp() {
+    state.browserMic = false
+    try { rec?.abort() } catch {}
+    rec = null
     audio.disconnect()
     state.live = state.speaking = false
     $('#picker').classList.remove('locked')
@@ -197,6 +230,7 @@ const HANDLERS = {
     turn_done() {
         $('#face').classList.remove('talking')
         state.speaking = false
+        state.quietUntil = performance.now() + 700 // her echo dies down before we listen again
         pipe.off('voice')
         orb.mode = 'listening'
         $('#caption').classList.add('faded')
@@ -234,11 +268,13 @@ const HANDLERS = {
         speechSynthesis.speak(u)
     },
     stt_off() {
-        if (!state.typing) {
+        // Deepgram STT is unavailable: listen with Chrome's built-in recognition instead.
+        if (state.typing || state.browserMic) return
+        if (!browserMic()) {
             state.typing = true
             if ($('#typing').hidden) $('#kbd').click()
             $('#hint').textContent = 'mic is off · type below · press enter'
-            toast('Mic recognition is off (Deepgram key), so type to her 💬', 'info')
+            toast('Mic recognition is off, so type to her 💬', 'info')
         }
     },
     unlock() {
