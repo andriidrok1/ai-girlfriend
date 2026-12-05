@@ -325,8 +325,8 @@ class VoiceAgent(Session):
                 last["content"] += " " + text
             else:
                 self.history.append({"role": "user", "content": text})
-            if self.mood_task and not self.mood_task.done():
-                await self.mood_task  # the last update lands first, so moods don't race
+            if self.mood_task and not self.mood_task.done():  # the last update lands first, so moods don't race,
+                await asyncio.wait({self.mood_task}, timeout=5)  # but a hung LLM call mustn't freeze the call
             if self.ended:
                 return
             if self.reply_task and not self.reply_task.done():
