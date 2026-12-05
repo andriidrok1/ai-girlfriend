@@ -24,6 +24,7 @@ import time
 
 from kit import llm
 from kit.app import Session, serve
+from kit.backup_ears import BackupEars
 from kit.stt import Ears
 
 # -- make it yours --------------------------------------------------------------------------------
@@ -164,7 +165,12 @@ class VoiceAgent(Session):
             await self.interrupt()  # normally nothing to stop, but two replies must never overlap
             await self.you_said(text)
         elif kind == "error":
-            await self.send_json({"type": "stt_off", "message": text})  # mic is out: the page switches to typing
+            if isinstance(self.ears, BackupEars):
+                await self.send_json({"type": "error", "message": text})
+            else:  # Deepgram Flux is out (bad key, outage): transcribe with the LLM instead
+                self.ears = BackupEars(self.heard)
+                self.ears.start()
+                await self.send_json({"type": "stt_backup", "message": text})
 
     async def interrupt(self) -> None:
         if (self.reply_task and not self.reply_task.done()) or self.speaker.busy:

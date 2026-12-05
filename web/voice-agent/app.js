@@ -267,6 +267,9 @@ const HANDLERS = {
         caption(text, 'agent')
         speechSynthesis.speak(u)
     },
+    stt_backup() {
+        toast('Deepgram STT is down, listening with backup recognition 🎙️', 'info')
+    },
     stt_off() {
         // Deepgram STT is unavailable: listen with Chrome's built-in recognition instead.
         if (state.typing || state.browserMic) return
