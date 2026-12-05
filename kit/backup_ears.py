@@ -25,10 +25,11 @@ log = logging.getLogger("kit")
 
 RATE = 16000
 FRAME = 640  # 20 ms of PCM16
-START_RMS = 700  # louder than this is speech
+START_RMS = 220  # louder than this (and 3x the room noise) is speech
 SILENCE_S = 0.8  # this much quiet ends your turn
 MIN_SPEECH_S = 0.35  # shorter blips (a cough, a click) are ignored
 MAX_S = 15.0
+PARTIAL_EVERY_S = 0.6  # while you talk, re-transcribe what you've said so far this often (live captions)
 
 
 class BackupEars:
@@ -42,6 +43,12 @@ class BackupEars:
         self._quiet = 0.0
         self._noise = 300.0  # running estimate of the room's background level
         self._tasks: set[asyncio.Task] = set()
+        self._frames, self._peak = 0, 0.0
+        self._utterance = 0  # bumps every time you start talking; stale partials are dropped
+        self._in_flight = 0  # partial transcriptions running right now (at most 3)
+        self._seq = 0  # each partial gets a number; only a newer one may replace the caption
+        self._shown = 0
+        self._since_partial = 0.0
 
     def start(self) -> None:
         log.info("Backup STT on (LLM transcription)")
@@ -55,6 +62,11 @@ class BackupEars:
     def _frame(self, frame: bytes) -> None:
         samples = array.array("h", frame)
         rms = math.sqrt(sum(s * s for s in samples) / len(samples)) if samples else 0.0
+        self._frames += 1
+        self._peak = max(self._peak, rms)
+        if self._frames % 100 == 0:  # every 2 s: how loud the mic is, for debugging
+            log.info(f"mic level: peak {self._peak:.0f}, noise {self._noise:.0f}, talking={self._talking}")
+            self._peak = 0.0
         threshold = max(START_RMS, self._noise * 3)
         loud = rms > threshold
         if not self._talking:
@@ -63,21 +75,32 @@ class BackupEars:
             del self._buf[: max(0, len(self._buf) - FRAME * 15)]  # keep 300 ms before you start
             self._loud = self._loud + 0.02 if loud else 0.0
             if self._loud >= 0.1:
-                self._talking, self._quiet = True, 0.0
+                self._talking, self._quiet, self._since_partial = True, 0.0, 0.0
+                self._utterance += 1
                 self._on_event("start", "")
             return
         self._buf.extend(frame)
         self._quiet = 0.0 if loud else self._quiet + 0.02
+        self._since_partial += 0.02
+        if self._since_partial >= PARTIAL_EVERY_S and self._in_flight < 3:
+            self._since_partial = 0.0
+            self._in_flight += 1
+            self._seq += 1
+            self._spawn(self._transcribe(bytes(self._buf), partial=(self._utterance, self._seq)))
         seconds = len(self._buf) / (RATE * 2)
         if self._quiet >= SILENCE_S or seconds >= MAX_S:
             clip, self._buf = bytes(self._buf), bytearray()
             self._talking, self._loud = False, 0.0
+            self._utterance += 1  # any partial still in flight is now stale
             if seconds - self._quiet >= MIN_SPEECH_S:
-                task = asyncio.create_task(self._transcribe(clip))
-                self._tasks.add(task)
-                task.add_done_callback(self._tasks.discard)
+                self._spawn(self._transcribe(clip))
 
-    async def _transcribe(self, pcm: bytes) -> None:
+    def _spawn(self, coro) -> None:
+        task = asyncio.create_task(coro)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _transcribe(self, pcm: bytes, partial: tuple[int, int] | None = None) -> None:
         out = io.BytesIO()
         with wave.open(out, "wb") as w:
             w.setnchannels(1)
@@ -94,8 +117,19 @@ class BackupEars:
                 ]}])
             text = (r.choices[0].message.content or "").strip().strip('"')
         except Exception as e:
-            self._on_event("error", f"Backup speech recognition failed: {e}")
+            if partial is None:
+                self._on_event("error", f"Backup speech recognition failed: {e}")
             return
+        finally:
+            if partial is not None:
+                self._in_flight -= 1
+        if partial is not None:  # live caption: same utterance, still talking, and newer than what's shown
+            utterance, seq = partial
+            if text and utterance == self._utterance and self._talking and seq > self._shown:
+                self._shown = seq
+                self._on_event("partial", text)
+            return
+        log.info(f"backup STT heard: {text!r}")
         if text and any(ch.isalnum() for ch in text):
             self._on_event("end", text)
 
