@@ -101,8 +101,8 @@ def emotion_rules(emotions: list[str]) -> str:
     """The part of a system prompt that teaches the tags."""
     return (
         "Your voice is steerable. Start EVERY sentence with an emotion tag in square brackets, like "
-        "[excited] or [sarcastic 0.6] (the number is the strength, 0.3 to 1.0). Change the emotion "
-        "whenever the feeling changes, and use a wide range. Pick only from: "
+        "[excited] or [sarcastic 0.6] (the number is the strength, 0.3 to 1.0). Keep one emotion through "
+        "a reply and change it only when the feeling really shifts, gradually, like a real voice. Pick only from: "
         + ", ".join(emotions) + ". Never write any other brackets, emoji, markdown, lists or stage directions."
     )
 

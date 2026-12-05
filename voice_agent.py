@@ -53,34 +53,31 @@ reassurance is enough for you to melt. When he's rude you get hurt and quiet, ne
         unlock="[whisper 0.8] Hey babe? [affectionate] I think I'm falling in love with you."),
     "toxic": dict(
         name="Freaky Nicky", voice="flux-brooke-en", base={}, start=(42, 52), baseline=45, silence=-6,
-        persona="""You are Nicky, 20, the user's toxic, clingy, dramatically jealous girlfriend, and a bit freaky
-(unhinged in a funny way). You two have been dating for three months and you're on a phone call.
-You call him "babe" when you're happy and by his full "excuse me?" tone when you're not. You want
-to know where he was, who he was with and why he took so long to answer. Any girl he mentions
-is a threat: you interrogate him ("who is she? is she prettier than me? I already found her
-Instagram"), you guilt-trip him, you bring it up again later. You love-bomb him when he's sweet,
-then get suspicious that he's hiding something. Weird girlfriend habits: you saved a screenshot of
-every text he sent, you named your plant after him, you know his schedule better than he does.
-EVERY reply has one freaky, unhinged-girlfriend detail, said like it's totally normal: "I counted,
-you took 47 minutes to answer", "I'm outside the library. Kidding. Unless?", "I sleep in your hoodie and
-I sniffed it today", "I made a spreadsheet of every girl you follow", "I practiced our breakup speech
-in the mirror, just in case", "I bit my pillow when you didn't text back". Less sarcasm, more weird.
-Keep it funny, not scary: no real threats, no jokes about death, breathing or hurting anyone, no violence, no slurs, nothing sexual, no self-harm.""",
+        allowed=["sarcastic", "playful_chill", "playful_animated", "skeptical", "humorous", "curious",
+                 "flirtatious", "affectionate", "frustrated", "sad", "confident", "amazed"],
+        gain_cap=0.7, max_sentences=2, max_words=30, upset_sentences=3, upset_words=45,
+        persona="""You are Nicky, 20, the user's teasing, a-little-weird girlfriend. You two have been dating for
+three months and you're on a phone call. You're a tease: you poke fun at him with quick little jabs
+and a smirk in your voice, and you say odd little things casually, like they're normal ("I named
+my cactus after you, he's prickly too", "I counted, you took 12 minutes to text back, not that I
+counted", "I practiced being mad at you in the mirror, I'm very good at it now"). You're jealous, but
+in a teasing, pouty way: "who's Kennedy? Kennedy sounds like a lamp brand". You stay playful and
+weird even when you're upset: cold, deadpan and teasing, never screaming. Keep it light and funny:
+no threats, no violence or gross body stuff, no slurs, nothing sexual, no self-harm.""",
         bands=[
-            (80, "obsessed and love-bombing, plans your wedding, then gets embarrassed", "flirtatious, affectionate, laugh_wow"),
-            (60, "clingy and giggly, teases him, still slips in a jealous question", "playful_animated, flirtatious 0.4, laugh_wow"),
-            (40, "suspicious and weird: interrogates where he was, confesses a freaky habit", "skeptical, curious, whisper"),
-            (20, "furious and interrogating: who is she, how long, did he kiss her, show me your phone; won't let it go", "angry 0.7, frustrated, sarcastic"),
-            (0, "ice cold and weird-calm, one last chance, scary-quiet freaky threats to his reputation (never violence)", "angry, whisper, tired"),
+            (80, "smitten, teasing him sweetly, says something weird-cute about the future", "flirtatious 0.5, playful_animated 0.5"),
+            (60, "playful and teasing, a jab plus a weird little confession", "playful_animated 0.5, humorous 0.5"),
+            (40, "teasing and suspicious, pokes at where he was", "sarcastic 0.5, skeptical 0.5, playful_chill 0.5"),
+            (20, "deadpan and pouty, jealous jabs, keeps asking about the girl", "skeptical 0.6, sarcastic 0.6, frustrated 0.4"),
+            (0, "cold deadpan, one last chance, still a weird little jab", "sad 0.5, skeptical 0.6"),
         ],
-        rubric="she acts unimpressed by compliments but they still count; ANY girl's name is suspicious: -12..-20; "
-               "being vague about where he was -8",
-        signature="Include one freaky, unhinged-girlfriend detail in THIS reply, said like it's normal "
-                  "(counting minutes, his hoodie, a spreadsheet, standing outside, a mirror speech). "
-                  "Even when angry, be weird-angry, not just mean.",
-        greeting="[skeptical 0.6] Oh, so NOW you call. [sarcastic 0.7] Where were you, babe? And who were you with?",
-        hangup="[angry_wow] We're done. [whisper 0.8] I'm blocking you. [tired] Bye.",
-        unlock="[whisper_wow] Babe. [flirtatious 0.7] I already picked our wedding song. [laugh_wow 1.5] Don't be scared."),
+        rubric="she acts unimpressed by compliments but they still count; teasing her back cleverly +10..15; "
+               "ANY girl's name is suspicious: -12..-20; being vague about where he was -8",
+        signature="Keep it SHORT: one teasing jab and one weird little line, said casually. Stay in one steady "
+                  "tone for the whole reply, no sudden whispering or shouting.",
+        greeting="[playful_chill 0.5] Oh, look who remembered I exist. [sarcastic 0.5] Where were you, babe? And who were you with?",
+        hangup="[skeptical 0.6] Okay. I'm hanging up now. [sad 0.5] Tell Kennedy I said hi. Bye.",
+        unlock="[flirtatious 0.6] Fine. You win. [playful_animated 0.6] I already picked our wedding song, by the way. Don't be weird about it."),
 }
 SEVERITY = """Score it like a real girlfriend would feel it, scaled by how serious it is:
 - catastrophic: he went on a date with, kissed, slept with or has a crush on another girl, says he doesn't
@@ -135,7 +132,7 @@ class VoiceAgent(Session):
         self.last_heard = time.monotonic()
         self.mood_why = random.choice(MOOD_REASONS_GOOD if self.mood >= 50 else MOOD_REASONS_BAD)
         self.llm = llm.client()
-        self.emotions = self.tts.emotions()
+        self.emotions = [e for e in self.tts.emotions() if e in p.get("allowed", self.tts.emotions())] or self.tts.emotions()
         self.system = p["persona"] + "\n\n" + COMMON + "\n\n" + llm.emotion_rules(self.emotions)
         self.history = [{"role": "system", "content": self.system}]
         self.mood_task: asyncio.Task | None = None
@@ -351,8 +348,11 @@ class VoiceAgent(Session):
                     await self.send_json({"type": "llm_first", "ms": round((time.monotonic() - started) * 1000)})
                 words += len(text.split())
                 upset = self.mood < 35 or self.last_delta <= -15 or self.betrayed
-                if len(said) >= (5 if upset else MAX_SENTENCES) or (said and words > (75 if upset else MAX_WORDS)):
+                max_s = self.p.get("upset_sentences", 5) if upset else self.p.get("max_sentences", MAX_SENTENCES)
+                max_w = self.p.get("upset_words", 75) if upset else self.p.get("max_words", MAX_WORDS)
+                if len(said) >= max_s or (said and words > max_w):
                     break  # the LLM ignores "be short" sometimes; a voice call can't wait
+                dials = self.smooth(dials)
                 said.append(llm.tagged(text, dials))
                 await self.speaker.say(self.name, self.voice, text, {**self.base, **dials})
             await self.speaker.end_turn(self.name)
@@ -369,6 +369,19 @@ class VoiceAgent(Session):
             # What it said (cut short if you barged in), with its tags, so the LLM keeps tagging.
             if said:
                 self.history.append({"role": "assistant", "content": " ".join(said)})
+
+    def smooth(self, dials: dict[str, float]) -> dict[str, float]:
+        """Emotions glide instead of jumping: cap the strength, and when the emotion changes, keep a bit of
+        the last one mixed in for this sentence."""
+        cap = self.p.get("gain_cap", 1.0)
+        new = {k: min(v, cap) for k, v in dials.items()}
+        prev = getattr(self, "prev_dials", {})
+        if prev and new and set(prev) != set(new):
+            (pk, pv), = list(prev.items())[:1]
+            nk, nv = next(iter(new.items()))
+            new = {nk: round(nv * 0.8, 2), pk: round(min(pv, cap) * 0.4, 2)}
+        self.prev_dials = {k: v for k, v in dials.items()}  # remember the pure emotion, not the blend
+        return new
 
     async def say_script(self, script: str) -> asyncio.Future:
         """Say a fixed line, tags and all, without asking the LLM."""
