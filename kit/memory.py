@@ -67,7 +67,8 @@ async def _merge(client, model: str, mem: dict, history: list[dict], mood: int) 
     call = "\n".join(f"{m['role']}: {m['content']}" for m in history if m["role"] in ("user", "assistant"))[-4000:]
     prompt = ("You keep a girlfriend's memory of her phone calls with her boyfriend. Old memory (JSON):\n"
               f"{json.dumps(mem)}\n\nThe call that just happened:\n{call}\n\n"
-              "Return the UPDATED memory as JSON with keys: facts (things about him and his life, max 8, short), "
+              "Return the UPDATED memory as JSON with keys: facts (things about HIM and his life only, max 8, short; "
+              "never her own life: her cat, her friend Chloe, her job and her habits are not facts about him), "
               "grudges (things he did that still hurt her, max 3, short, with names), plans (things you two "
               "planned, max 3), last_note (how this call ended, max 10 words). Keep old items that still "
               "matter, drop trivial ones. JSON only.")
