@@ -135,13 +135,14 @@ class Tagger:
         """The LLM sometimes drops the brackets: "whisper I just..." / "sad 0.9 tired Do you...". Bracket them."""
         words = set(self.allowed) | {"crying", "sobbing", "softly", "quietly"}
         # lowercase tag words at the very start, followed by a capitalized sentence: "sad 0.9 tired Do you..."
-        m = re.match(r"^\s*((?:(?:%s)(?:\s+[0-9]*\.?[0-9]+)?[\s,:]+)+)(?=[A-Z\"'.…])"
+        # also after a real tag: "[sad 0.9] whisper Don't..."
+        m = re.match(r"^\s*((?:\[[^\]]*\]\s*)*)((?:(?:%s)(?:\s+[0-9]*\.?[0-9]+)?[\s,:]+)+)(?=[A-Z\"'.…])"
                      % "|".join(map(re.escape, sorted(words, key=len, reverse=True))), chunk)
         if not m or not any(ch.isalpha() for ch in chunk[m.end():]):
             return chunk
-        parts = re.findall(r"([a-zA-Z_]+)(?:\s+([0-9]*\.?[0-9]+))?", m.group(1))
+        parts = re.findall(r"([a-zA-Z_]+)(?:\s+([0-9]*\.?[0-9]+))?", m.group(2))
         tags = "".join(f"[{n} {g}]" if g else f"[{n}]" for n, g in parts if n.lower() in self.allowed)
-        return tags + " " + chunk[m.end():]
+        return (m.group(1) or tags) + " " + chunk[m.end():]  # a real tag wins over the bare words
 
     def _finish(self, chunk: str) -> list[tuple[str, dict[str, float]]]:
         chunk = self._bare_tags(chunk)
