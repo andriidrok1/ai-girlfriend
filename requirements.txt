@@ -4,3 +4,5 @@ openai>=1.50
 python-dotenv>=1.0
 starlette>=0.37
 uvicorn[standard]>=0.30
+numpy>=1.26
+onnxruntime>=1.18

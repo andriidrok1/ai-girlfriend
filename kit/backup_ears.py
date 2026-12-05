@@ -32,6 +32,16 @@ MAX_S = 15.0
 PARTIAL_EVERY_S = 0.6  # while you talk, re-transcribe what you've said so far this often (live captions)
 
 
+def stt_model(final: bool) -> str:
+    """Final transcripts use the stronger model; live captions the fast one. STT_MODEL in .env overrides."""
+    import os
+    if os.environ.get("STT_MODEL"):
+        return os.environ["STT_MODEL"]
+    if llm.provider()[0] == "GEMINI_API_KEY":
+        return "gemini-3.5-flash" if final else "gemini-3.5-flash-lite"
+    return llm.model()
+
+
 class SileroVad:
     """Silero VAD v5 (MIT, github.com/snakers4/silero-vad): speech probability for each 32 ms window."""
 
@@ -131,7 +141,7 @@ class BackupEars:
             w.setframerate(RATE)
             w.writeframes(pcm)
         try:
-            r = await self._client.chat.completions.create(model=llm.model(), temperature=0, messages=[{
+            r = await self._client.chat.completions.create(model=stt_model(final=partial is None), temperature=0, messages=[{
                 "role": "user", "content": [
                     {"type": "text", "text": "Transcribe this English speech exactly. Reply with only the words "
                                              "spoken. If there is no clear speech, reply with nothing."},
