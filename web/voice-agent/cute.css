@@ -44,6 +44,22 @@ body { background: radial-gradient(circle at 30% 20%, var(--bg2), var(--bg)) fix
 .floaty { position: fixed; top: 38%; font-size: 30px; pointer-events: none; z-index: 10; animation: up 1.5s ease-out forwards; }
 @keyframes up { to { transform: translateY(-170px) scale(1.4); opacity: 0 } }
 
-.hangup { position: fixed; inset: 0; display: grid; place-items: center; background: #0009; color: #fff; z-index: 20;
-    font-size: 28px; text-align: center; }
-.credit { position: fixed; bottom: 4px; right: 10px; font-size: 10px; opacity: .4; margin: 0; }
+.hangup { position: fixed; inset: 0; display: grid; place-items: center; z-index: 20; font-size: 28px; text-align: center;
+    background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(8px); color: var(--ink); cursor: pointer; }
+.hangup > div { background: var(--bubble); padding: 24px 32px; border-radius: 28px; box-shadow: 0 8px 0 rgba(0,0,0,.08); }
+.credit { position: static; text-align: center; font-size: 10px; opacity: .4; margin: 0 0 6px; }
+
+/* leftovers from the Deepgram starter */
+html { background: #FFF1F4; }
+html:has(body[data-girl="toxic"]) { background: #1E1530; }
+body { height: auto; min-height: 100dvh; }
+header .status, #pipe, #ribbon, #mood { display: none !important; }
+#call { background: var(--primary) !important; }
+#hint { font-family: inherit; color: var(--ink); opacity: .7; }
+.girl-mood, .picker, .picker button { font-family: inherit !important; }
+.gm-why { opacity: .85; }
+body[data-girl="kind"] .picker button.on, body[data-girl="kind"] .caption.user { color: var(--ink); }
+body[data-girl="kind"] .caption.user { background: #FFC2D1; }
+body[data-girl="kind"] .caption.user::after { border-bottom-color: #FFC2D1; }
+.picker { margin-bottom: 8px; }
+body[data-girl="toxic"] .meter span { filter: drop-shadow(0 0 4px #B6FF5C88); }

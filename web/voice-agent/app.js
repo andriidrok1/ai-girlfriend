@@ -56,7 +56,7 @@ function burst(chars) {
         setTimeout(() => s.remove(), 1800)
     }
 }
-function applyGirl() { document.body.dataset.girl = girl(); setFace(girl() === 'toxic' ? 35 : 65) }
+function applyGirl() { if (state.live) return; document.body.dataset.girl = girl(); setFace(girl() === 'toxic' ? 35 : 65) }
 document.querySelectorAll('#picker button').forEach((b) => b.addEventListener('click', applyGirl))
 applyGirl()
 
@@ -93,6 +93,7 @@ function hangUp() {
     audio.disconnect()
     state.live = state.speaking = false
     $('#picker').classList.remove('locked')
+    $('#face').classList.remove('talking')
     $('#call').classList.remove('live')
     $('#call').classList.add('idle')
     $('#call').innerHTML = icon('mic')
@@ -153,6 +154,7 @@ const HANDLERS = {
         state.waitingFirstWord = true
     },
     interrupted() {
+        $('#face').classList.remove('talking')
         ribbon?.cut()
         state.speaking = false
         pipe.off('brain', 'steer', 'voice')
@@ -205,7 +207,7 @@ const HANDLERS = {
         $('#gm-label').textContent = `${state.name}: ${label} · ${value}`
         $('#gm-fill').style.width = `${value}%`
         $('#meter').innerHTML = Array.from({ length: 5 }, (_, i) =>
-            `<span class="${i < Math.round(value / 20) ? 'on' : ''}">${girl() === 'kind' ? '♥' : '🖤'}</span>`).join('')
+            `<span class="${i < Math.round(value / 20) ? 'on' : ''}">${girl() === 'kind' ? '♥' : '💚'}</span>`).join('')
         $('#meter').animate([{ transform: 'scale(1.15)' }, { transform: 'scale(1)' }], 300)
         setFace(value)
         if (delta > 0) burst(girl() === 'kind' ? ['💖', '✨', '🌸'] : ['💚', '😈', '✨'])
@@ -213,25 +215,33 @@ const HANDLERS = {
             burst(girl() === 'kind' ? ['💧', '🥺'] : ['💢', '💨', '🙄'])
             $('#face').classList.add('shake'); setTimeout(() => $('#face').classList.remove('shake'), 400)
         }
-        if (value >= 90 && delta > 0 && window.confetti) confetti({ particleCount: 90, spread: 75, colors: ['#FF8FAB', '#FFB38A', '#C59BFF', '#B6FF5C', '#fff'] })
+        if (value >= 95 && delta > 0 && window.confetti) confetti({ particleCount: 90, spread: 75, colors: ['#FF8FAB', '#FFB38A', '#C59BFF', '#B6FF5C', '#fff'] })
         $('#gm-why').textContent = why ? `“${why}”` : ''
         const d = $('#gm-delta')
         d.textContent = delta ? (delta > 0 ? `+${delta}` : `${delta}`) : ''
         d.className = delta > 0 ? 'up' : delta < 0 ? 'down' : ''
     },
 
+    stt_off() {
+        if (!state.typing) {
+            state.typing = true
+            if ($('#typing').hidden) $('#kbd').click()
+            $('#hint').textContent = 'mic is off · type below · press enter'
+            toast('Mic recognition is off (Deepgram key), so type to her 💬', 'info')
+        }
+    },
     unlock() {
         burst(['💖', '💘', '✨', '🥰'])
         if (window.confetti) confetti({ particleCount: 160, spread: 100, colors: ['#FF8FAB', '#FFB38A', '#C59BFF', '#B6FF5C', '#fff'] })
     },
     hangup({ name }) {
-        setTimeout(() => {
-            const el = document.createElement('div')
-            el.className = 'hangup'
-            el.innerHTML = `<div>📵<br>${name} hung up on you<br><small>tap to try again</small></div>`
-            el.onclick = () => { el.remove(); hangUp() }
-            document.body.append(el)
-        }, 2500)
+        if (!state.live) return
+        const el = document.createElement('div')
+        el.className = 'hangup'
+        el.innerHTML = `<div>📵<br>${name} hung up on you<br><small>tap to try again</small></div>`
+        el.onclick = () => el.remove()
+        document.body.append(el)
+        hangUp()
     },
 
     error({ message }) { toast(message) },

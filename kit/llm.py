@@ -82,8 +82,8 @@ class Tagger:
         tags = [(name.lower(), gain) for name, gain in TAG.findall(chunk) if name.lower() in self.allowed]
         if tags:
             name, gain = tags[0]
-            self.dials = {name: max(0.3, min(1.0, float(gain))) if gain else DEFAULT_GAIN}
-        text = re.sub(r"\[[^\]]*\]?", " ", TAG.sub(" ", chunk))  # stage directions like [eye-roll] are never spoken
+            self.dials = {name: max(0.3, min(1.5, float(gain))) if gain else DEFAULT_GAIN}
+        text = re.sub(r"\[[^\]]*\]?|\([^)]*\)?", " ", TAG.sub(" ", chunk))  # stage directions like [eye-roll] or (sigh) are never spoken
         text = " ".join(text.replace("*", "").split())  # no markdown in speech
         return [(text, dict(self.dials))] if any(ch.isalnum() for ch in text) else []
 

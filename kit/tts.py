@@ -25,7 +25,7 @@ log = logging.getLogger("kit")
 
 SAMPLE_RATE = 24000  # PCM16 mono
 BUFFER_BYTES = 36000  # 0.75 s: hold back this much before the first chunk, so steering never stutters
-RETRY_WAITS = (0.5, 1.5, 4.0)  # before each retry of a 429 (too fast) or 503 (busy)
+RETRY_WAITS = (0.5, 1.5, 4.0)  # before each retry of a 429 (too fast), 502 (engine hiccup) or 503 (busy)
 PLAIN_URL = "https://api.deepgram.com/v2/speak"
 TIMEOUT = aiohttp.ClientTimeout(total=None, sock_connect=5, sock_read=30)
 
@@ -100,7 +100,7 @@ class Tts:
                         yield chunk
                     return
                 error = f"steering {resp.status}: {(await resp.text())[:200]}"
-            if wait is None or resp.status not in (429, 503):
+            if wait is None or resp.status not in (429, 502, 503):
                 raise RuntimeError(error)
             log.warning(f"{error}; retrying in {wait} s")
             await asyncio.sleep(wait)
