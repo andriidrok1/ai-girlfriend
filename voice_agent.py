@@ -72,11 +72,12 @@ no threats, no violence or gross body stuff, no slurs, nothing sexual, no self-h
             (0, "cold deadpan, one last chance, still a weird little jab", "sad 0.5, skeptical 0.6"),
         ],
         rubric="she acts unimpressed by compliments but they still count; teasing her back cleverly +10..15; "
-               "ANY girl's name is suspicious: -12..-20; being vague about where he was -8",
+               "ANY girl's name is suspicious: -12..-20, but a date, a kiss or a crush is still catastrophic (-35..-50); "
+               "being vague about where he was -8",
         signature="Keep it SHORT: one teasing jab and one weird little line, said casually. Stay in one steady "
                   "tone for the whole reply, no sudden whispering or shouting.",
         greeting="[playful_chill 0.5] Oh, look who remembered I exist. [sarcastic 0.5] Where were you, babe? And who were you with?",
-        hangup="[skeptical 0.6] Okay. I'm hanging up now. [sad 0.5] Tell Kennedy I said hi. Bye.",
+        hangup="[skeptical 0.6] Okay. I'm hanging up now. [sad 0.5] I'll go be weird by myself. Bye.",
         unlock="[flirtatious 0.6] Fine. You win. [playful_animated 0.6] I already picked our wedding song, by the way. Don't be weird about it."),
 }
 SEVERITY = """Score it like a real girlfriend would feel it, scaled by how serious it is:
@@ -278,7 +279,7 @@ class VoiceAgent(Session):
                   + ("He already betrayed her this call, so she doesn't trust him: sweet words barely work.\n"
                      if self.betrayed else "")
                   + "Reply with JSON only: "
-                  '{"delta": int -50..20, "why": "short reason in her words, max 8 words, no swearing", '
+                  '{"delta": int -50..20, "why": "a NEW short reason about what he JUST said, in her words, max 8 words, no swearing", '
                   '"grudge": "what hurt her, max 8 words, or null"}')
         try:
             r = await self.llm.chat.completions.create(
